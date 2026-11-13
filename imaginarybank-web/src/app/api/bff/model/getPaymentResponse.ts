@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -12,8 +12,10 @@ import { PaymentStepDto } from './paymentStep';
 
 export interface GetPaymentResponseDto { 
     payment_id: string;
+    /**
+     * Estado real de la operación según PaymentsService.GetPayment.
+     */
     status: string;
-    idempotency_key: string;
     source_account: string;
     destination_account: string;
     currency: string;

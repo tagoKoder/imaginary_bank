@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -21,7 +21,10 @@ export interface OnboardingIntentRequestDto {
     national_id: string;
     national_id_issue_date: string;
     fingerprint_code: string;
-    monthly_income: number;
+    /**
+     * Ingreso mensual como cadena decimal exacta, no JSON number.
+     */
+    monthly_income: string;
     occupation_type: OccupationTypeDto;
     id_front_content_type?: string | null;
     selfie_content_type?: string | null;

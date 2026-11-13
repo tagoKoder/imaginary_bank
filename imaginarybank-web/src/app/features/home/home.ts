@@ -82,7 +82,6 @@ export class Home {
 
   recentTx: RecentTx[] = [];
 
-  // ✅ defaults para statement
   statementDaysBack = 30;
   includeCounterparty = true;
 

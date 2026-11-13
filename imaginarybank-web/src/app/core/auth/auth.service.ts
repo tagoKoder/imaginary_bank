@@ -1,59 +1,107 @@
+
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { firstValueFrom, Observable, of } from 'rxjs';
-import { catchError, shareReplay } from 'rxjs/operators';
+import {
+  HttpErrorResponse
+} from '@angular/common/http';
+import {
+  firstValueFrom,
+  Observable,
+  of,
+  throwError
+} from 'rxjs';
+import {
+  catchError,
+  shareReplay
+} from 'rxjs/operators';
 
-import { SessionApi, WhoamiResponseDto, AuthApi } from '../../api/bff';
+import {
+  SessionApi,
+  WhoamiResponseDto
+} from '../../api/bff';
+
 import { CsrfService } from '../security/csrf.service';
 import { environment } from '@environment/environment';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private sessionOnce$?: Observable<WhoamiResponseDto | null>;
+  private sessionOnce$?: Observable<
+    WhoamiResponseDto | null
+  >;
 
   constructor(
-    private router: Router,
-    private sessionApi: SessionApi,
-    private csrf: CsrfService,
-    private authApi: AuthApi
+    private readonly router: Router,
+    private readonly sessionApi: SessionApi,
+    private readonly csrf: CsrfService
   ) {}
 
-  // OIDC start: navegación (no XHR)
-  startLogin(redirectPath: string = '/home'): void {
+  startLogin(redirectPath = '/home'): void {
+    const safeRedirect =
+      redirectPath.startsWith('/') &&
+      !redirectPath.startsWith('//') &&
+      !redirectPath.includes('\\')
+        ? redirectPath
+        : '/home';
+
     const base = environment.bffBasePath || '';
-    const url = `${base}/api/v1/auth/oidc/start?redirect=${encodeURIComponent(redirectPath)}`;
+
+    const url =
+      `${base}/api/v1/auth/oidc/start` +
+      `?redirect=${encodeURIComponent(safeRedirect)}`;
+
     window.location.assign(url);
   }
 
-  async logout(): Promise<void> {
-    const token = await firstValueFrom(this.csrf.getToken());
-    await firstValueFrom(this.sessionApi.logoutWebSession({ xCSRFToken: token }));
-    this.csrf.clear();
-
-    // Importantísimo: invalida cache para que no “crea” que sigue logueado
-    this.invalidateSessionCache();
-
-    await this.router.navigateByUrl('/login');
-  }
-
-  /**
-   * Session "a prueba de lluvia":
-   * - 1 sola llamada real a /session
-   * - si falla (401/otros), NO lanza error, devuelve null
-   * - se cachea el resultado (incluye null)
-   */
   getSession(): Observable<WhoamiResponseDto | null> {
     if (!this.sessionOnce$) {
-      this.sessionOnce$ = this.sessionApi.getCurrentSession().pipe(
-        catchError(() => of(null)),
-        shareReplay({ bufferSize: 1, refCount: false })
-      );
+      this.sessionOnce$ =
+        this.sessionApi.getCurrentSession().pipe(
+          catchError((err: HttpErrorResponse) => {
+            if (err.status === 401) {
+              return of(null);
+            }
+
+            return throwError(() => err);
+          }),
+          shareReplay({
+            bufferSize: 1,
+            refCount: false
+          })
+        );
     }
+
     return this.sessionOnce$;
   }
 
-  /** Úsalo cuando sabes que la sesión cambió (login callback, logout) */
   invalidateSessionCache(): void {
     this.sessionOnce$ = undefined;
+  }
+
+  async refresh(): Promise<void> {
+    const token = await this.csrf.getToken();
+
+    await firstValueFrom(
+      this.sessionApi.refreshWebSession({
+        xCSRFToken: token
+      })
+    );
+
+    this.csrf.clear();
+    this.invalidateSessionCache();
+  }
+
+  async logout(): Promise<void> {
+    const token = await this.csrf.getToken();
+
+    await firstValueFrom(
+      this.sessionApi.logoutWebSession({
+        xCSRFToken: token
+      })
+    );
+
+    this.csrf.clear();
+    this.invalidateSessionCache();
+
+    await this.router.navigateByUrl('/login');
   }
 }

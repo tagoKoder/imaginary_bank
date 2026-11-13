@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -38,18 +38,17 @@ import { BaseService } from '../api.base.service';
 
 
 export interface ActivateOnboardingRequestParams {
+    /** Clave estable por operación; reintentos usan la misma clave, solicitudes distintas usan claves distintas. */
     idempotencyKey: string;
     activateRequestDto: ActivateRequestDto;
 }
 
 export interface ConfirmOnboardingKycRequestParams {
     confirmKycRequestDto: ConfirmKycRequestDto;
-    idempotencyKey?: string;
 }
 
 export interface StartOnboardingRequestParams {
     onboardingIntentRequestDto: OnboardingIntentRequestDto;
-    idempotencyKey?: string;
 }
 
 
@@ -64,7 +63,7 @@ export class OnboardingApi extends BaseService {
 
     /**
      * Activa onboarding (crea customer + account)
-     * Orquestación (BFF): - BFF llama a Identity.ActivateRegistration. Orquestación (Identity, interno): - Valida estado del registration_id (KYC confirmado, etc). - Crea/obtiene customer en Accounts (external_ref &#x3D; registration_id). - Crea cuenta(s) en Accounts (idempotente por external_ref). - (Opcional) aplica bonus en Ledger. Idempotencia: - Requerido Idempotency-Key; si el cliente reintenta, debe devolver la misma activation_ref. 
+     * Activa un registro KYC confirmado mediante Identity.ActivateRegistration. Identity coordina la creación de customer y una cuenta inicial por el servicio interno Accounts; el bono demo se acredita una sola vez mediante Ledger. La clave HTTP de idempotencia se valida en BFF; la deduplicación durable de la operación se basa en registration_id/activation_ref y se verifica en Identity/Accounts/Ledger. No se reenvía Idempotency-Key en el mensaje Proto actual porque no contiene ese campo. El saldo proyectado puede actualizarse posteriormente.
      * @endpoint post /api/v1/onboarding/activate
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -139,7 +138,7 @@ export class OnboardingApi extends BaseService {
 
     /**
      * Confirma KYC (verifica objetos subidos a S3)
-     * Orquestación: - Identity.ConfirmRegistrationKyc valida objetos vía HeadObject/ETag y marca confirmación. Idempotencia: - Recomendado Idempotency-Key en reintentos. 
+     * Orquestación: - Identity.ConfirmRegistrationKyc valida objetos vía HeadObject/ETag y marca confirmación. Idempotencia: - Recomendado Idempotency-Key en reintentos.  No se promete deduplicación por Idempotency-Key mientras no exista soporte persistente en Identity. 
      * @endpoint post /api/v1/onboarding/kyc/confirm
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -154,12 +153,8 @@ export class OnboardingApi extends BaseService {
         if (confirmKycRequestDto === null || confirmKycRequestDto === undefined) {
             throw new Error('Required parameter confirmKycRequestDto was null or undefined when calling confirmOnboardingKyc.');
         }
-        const idempotencyKey = requestParameters?.idempotencyKey;
 
         let localVarHeaders = this.defaultHeaders;
-        if (idempotencyKey !== undefined && idempotencyKey !== null) {
-            localVarHeaders = localVarHeaders.set('Idempotency-Key', String(idempotencyKey));
-        }
 
         const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
             'application/json'
@@ -211,7 +206,7 @@ export class OnboardingApi extends BaseService {
 
     /**
      * Inicia onboarding (registro/KYC) — presigned S3
-     * Orquestación: - Identity.StartRegistration crea registration_id y retorna presigned uploads. Idempotencia: - Recomendado Idempotency-Key (si el cliente reintenta por timeouts). 
+     * Orquestación: - Identity.StartRegistration crea registration_id y retorna presigned uploads. Idempotencia: - Recomendado Idempotency-Key (si el cliente reintenta por timeouts).  No se promete deduplicación por Idempotency-Key mientras no exista soporte persistente en Identity. 
      * @endpoint post /api/v1/onboarding/intents
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -226,12 +221,8 @@ export class OnboardingApi extends BaseService {
         if (onboardingIntentRequestDto === null || onboardingIntentRequestDto === undefined) {
             throw new Error('Required parameter onboardingIntentRequestDto was null or undefined when calling startOnboarding.');
         }
-        const idempotencyKey = requestParameters?.idempotencyKey;
 
         let localVarHeaders = this.defaultHeaders;
-        if (idempotencyKey !== undefined && idempotencyKey !== null) {
-            localVarHeaders = localVarHeaders.set('Idempotency-Key', String(idempotencyKey));
-        }
 
         const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
             'application/json'

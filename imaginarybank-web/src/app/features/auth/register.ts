@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+	import { Component } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -21,7 +21,8 @@ import { Router } from '@angular/router';
 import { OnboardingApi } from '../../api/bff';
 import { PresignedUploadService } from '../../core/security/presigned-upload.service';
 import { IdempotencyKeyService } from '../../core/security/idempotency.service';
-import { AuthService } from 'app/core/auth/auth.service';
+import { AuthService } from '../../core/auth/auth.service';
+import { environment } from '@environment/environment';
 
 type OccupationOption = { label: string; value: string };
 
@@ -61,6 +62,8 @@ export class Register {
   // Presigned uploads retornados por /intents
   private idFrontUpload: any | null = null;
   private selfieUpload: any | null = null;
+  errorMessage = '';
+  private readonly permittedMimes = new Set(['image/jpeg', 'image/png']);
 
   occupationOptions: OccupationOption[] = [
     { label: 'Estudiante', value: 'student' },
@@ -73,8 +76,6 @@ export class Register {
   contactForm!: FormGroup;
   activateForm!: FormGroup;
 
-  private intentKey: string | null = null;
-  private confirmKycKey: string | null = null;
   private activateKey: string | null = null;
 
   constructor(
@@ -93,7 +94,7 @@ export class Register {
       national_id_issue_date: ['', [Validators.required]],
 
       fingerprint_code: ['', [Validators.required, Validators.minLength(4)]],
-      monthly_income: [null, [Validators.required]],
+      monthly_income: ['', [Validators.required, Validators.pattern(/^(0|[1-9][0-9]{0,13})(\.[0-9]{1,6})?$/)]],
       occupation_type: ['employee', [Validators.required]]
     });
 
@@ -117,11 +118,13 @@ export class Register {
   onIdSelected(ev: any): void {
     const file = ev?.files?.[0] || null;
     this.idFile = file;
+    this.errorMessage = '';
   }
 
   onSelfieSelected(ev: any): void {
     const file = ev?.files?.[0] || null;
     this.selfieFile = file;
+    this.errorMessage = '';
   }
 
   private pickUpload(intent: any, docType: 'id_front' | 'selfie'): any | null {
@@ -129,17 +132,33 @@ export class Register {
     return uploads.find((u: any) => u.doc_type === docType) ?? null;
   }
 
-  private validateFileAgainstPresigned(file: File, upload: any): void {
-    // max_bytes
-    const maxBytes = upload?.max_bytes;
-    if (typeof maxBytes === 'number' && file.size > maxBytes) {
-      throw new Error(`El archivo excede el tamaño máximo permitido (${maxBytes} bytes).`);
+  private async validateFileAgainstPresigned(file: File, upload: any): Promise<void> {
+    if (!this.permittedMimes.has(file.type)) {
+      throw new Error('Solo se permiten archivos JPEG o PNG.');
     }
-
-    // content_type (si viene)
-    const expectedCt = upload?.content_type;
-    if (expectedCt && file.type && file.type !== expectedCt) {
-      throw new Error(`Content-Type inválido. Esperado: ${expectedCt}. Recibido: ${file.type}.`);
+    if (file.size <= 0) {
+      throw new Error('El archivo está vacío.');
+    }
+    const maxBytes = upload?.max_bytes;
+    if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || file.size > maxBytes) {
+      throw new Error('Archivo excede el máximo permitido o respuesta de tamaño inválida.');
+    }
+    if (upload?.content_type !== file.type) {
+      throw new Error(`Content-Type diferente al autorizado: ${upload?.content_type ?? 'no definido'}.`);
+    }
+    const url = new URL(upload?.upload_url);
+    const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(isLocal && !environment.production)) {
+      throw new Error('La URL de subida debe utilizar HTTPS.');
+    }
+    if (url.username || url.password) {
+      throw new Error('La URL de subida contiene credenciales no permitidas.');
+    }
+    const content = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    const jpeg = content.length >= 3 && content[0] === 0xff && content[1] === 0xd8 && content[2] === 0xff;
+    const png = content.length >= 8 && [137,80,78,71,13,10,26,10].every((b,i) => content[i] === b);
+    if ((file.type === 'image/jpeg' && !jpeg) || (file.type === 'image/png' && !png)) {
+      throw new Error('El contenido del archivo no coincide con su formato declarado.');
     }
   }
 
@@ -147,13 +166,12 @@ export class Register {
     if (!this.idFile || !this.selfieFile) return;
 
     this.busy = true;
+    this.errorMessage = '';
     try {
       const v = this.contactForm.value;
-      this.intentKey = this.intentKey ?? this.idempotency.newKey();
       // 1) Intent (JSON)
       const intent = await firstValueFrom(
         this.onboardingApi.startOnboarding({
-          idempotencyKey: this.intentKey,
           onboardingIntentRequestDto: {
             email: v.email,
             phone: v.phone,
@@ -183,19 +201,17 @@ export class Register {
       }
 
       // 2) Validar archivos contra presigned (size/content-type)
-      this.validateFileAgainstPresigned(this.idFile, this.idFrontUpload);
-      this.validateFileAgainstPresigned(this.selfieFile, this.selfieUpload);
+      await this.validateFileAgainstPresigned(this.idFile, this.idFrontUpload);
+      await this.validateFileAgainstPresigned(this.selfieFile, this.selfieUpload);
 
       // 3) Subir a S3 directo con headers presigned
       const [idRes, selfieRes] = await Promise.all([
         this.presigned.putFile(this.idFrontUpload.upload_url, this.idFile, this.idFrontUpload.headers || []),
         this.presigned.putFile(this.selfieUpload.upload_url, this.selfieFile, this.selfieUpload.headers || [])
       ]);
-      this.confirmKycKey = this.confirmKycKey ?? this.idempotency.newKey();
       // 4) Confirmar KYC en backend
       await firstValueFrom(
         this.onboardingApi.confirmOnboardingKyc({
-          idempotencyKey: this.confirmKycKey,
           confirmKycRequestDto: {
             registration_id: this.registrationId,
             channel: 'web',
@@ -224,6 +240,8 @@ export class Register {
       // 5) Ir a activación
       this.activeIndex = 1;
 
+    } catch (error) {
+      this.errorMessage = error instanceof Error ? error.message : 'No se pudo completar la operación.';
     } finally {
       this.busy = false;
     }
@@ -233,6 +251,7 @@ export class Register {
     if (!this.registrationId) return;
 
     this.busy = true;
+    this.errorMessage = '';
     try {
       const v1 = this.contactForm.value;
       const v2 = this.activateForm.value;
@@ -249,13 +268,15 @@ export class Register {
             country: v2.country,
             email: v1.email,
             phone: v1.phone,
-            accepted_terms: !!v2.accepted
+            accepted_terms: v2.accepted
           }
         })
       );
 
       // Activado -> ir a login (Cognito)
       this.auth.startLogin('/home');
+    } catch (error) {
+      this.errorMessage = error instanceof Error ? error.message : 'No se pudo completar la operación.';
     } finally {
       this.busy = false;
     }

@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -10,6 +10,9 @@
 import { StatementItemDto } from './statementItem';
 
 
+/**
+ * Movimientos autorizados del ledger. page es 1-based. total puede omitirse si Ledger no lo proporciona.
+ */
 export interface AccountStatementResponseDto { 
     items: Array<StatementItemDto>;
     page: number;

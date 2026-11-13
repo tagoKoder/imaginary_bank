@@ -40,7 +40,14 @@
 
         <div class="col-12 md:col-6">
           <label class="block mb-2">Ingreso mensual</label>
-          <p-inputNumber formControlName="monthly_income" class="w-full" [min]="0" mode="decimal"></p-inputNumber>
+          <input
+            pInputText
+            type="text"
+            inputmode="decimal"
+            class="w-full"
+            formControlName="monthly_income"
+            placeholder="Ej. 1200.50"
+          />
         </div>
 
         <div class="col-12">

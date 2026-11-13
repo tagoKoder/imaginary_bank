@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -10,11 +10,17 @@
 
 
 export interface CreatePaymentRequestDto { 
+    /**
+     * UUID de cuenta; no usar account_number como identificador de PostPayment.
+     */
     source_account: string;
+    /**
+     * UUID de cuenta; no usar account_number como identificador de PostPayment.
+     */
     destination_account: string;
     currency: string;
     /**
-     * Decimal string
+     * Cadena decimal estrictamente positiva (hasta 6 decimales); la validación numérica final es responsabilidad de Payments.
      */
     amount: string;
     memo?: string | null;

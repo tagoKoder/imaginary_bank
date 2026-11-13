@@ -20,5 +20,19 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./features/home/home').then(m => m.Home)
   },
+  {
+    path: 'transfer',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/payments/transfer/transfer')
+        .then(m => m.Transfer)
+  },
+  {
+    path: 'payments/:id',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/payments/payment-detail/payment-detail')
+        .then(m => m.PaymentDetail)
+  },
   { path: '**', redirectTo: 'home' }
 ];

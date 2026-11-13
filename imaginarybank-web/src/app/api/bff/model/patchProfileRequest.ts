@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -14,6 +14,9 @@ export interface PatchProfileRequestDto {
     full_name?: string | null;
     email?: string | null;
     phone?: string | null;
+    /**
+     * El Proto v1 PatchCustomer admite una preferencia por RPC; enviar como máximo una.
+     */
     preferences?: Array<PatchProfileRequestPreferencesInnerDto> | null;
 }
 

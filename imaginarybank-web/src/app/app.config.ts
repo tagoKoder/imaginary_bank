@@ -8,7 +8,6 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 // Interceptors
 import { credentialsInterceptor } from './core/interceptors/credentials.interceptor';
-import { csrfInterceptor } from './core/interceptors/csrf.interceptor';
 import { apiErrorInterceptor } from './core/interceptors/api-error.interceptor';
 import { ApiModule, Configuration } from './api/bff';
 import { environment } from '../environments/environment';
@@ -32,7 +31,7 @@ export const appConfig: ApplicationConfig = {
     }),
 
     provideHttpClient(
-      withInterceptors([credentialsInterceptor, csrfInterceptor, apiErrorInterceptor])
+      withInterceptors([credentialsInterceptor, apiErrorInterceptor])
     ),
 
     importProvidersFrom(

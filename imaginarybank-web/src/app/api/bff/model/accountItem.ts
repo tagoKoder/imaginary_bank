@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -13,7 +13,7 @@ import { AccountBalancesDto } from './accountBalances';
 export interface AccountItemDto { 
     id: string;
     /**
-     * Número de cuenta normalizado (12 dígitos).
+     * Número de cuenta, preservando ceros a la izquierda; 12 dígitos en el entorno demo.
      */
     account_number?: string;
     /**

@@ -1,0 +1,9 @@
+.transfer-page { max-width: 760px; margin: 0 auto; }
+.fields { display: flex; flex-direction: column; gap: .8rem; }
+.fields select, .fields input { width: 100%; padding: .7rem; }
+.search-row { display: flex; gap: .5rem; }
+.search-row input { flex: 1; min-width: 0; }
+.recipient { border: 1px solid var(--surface-border); padding: 1rem; border-radius: .6rem; }
+.actions { display: flex; justify-content: flex-end; gap: 1rem; align-items: center; margin-top: 1rem; }
+.error { color: #b91c1c; }
+.warning { color: #92400e; }

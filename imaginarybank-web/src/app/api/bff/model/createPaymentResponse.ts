@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -11,13 +11,15 @@
 
 export interface CreatePaymentResponseDto { 
     payment_id: string;
+    /**
+     * Estado reportado por PaymentsService.PostPayment; no mapear processing a pending sin definirlo en el contrato.
+     */
     status: CreatePaymentResponseDto.StatusEnum;
 }
 export namespace CreatePaymentResponseDto {
     export const StatusEnum = {
-        Pending: 'pending',
+        Processing: 'processing',
         Posted: 'posted',
-        Rejected: 'rejected',
         Failed: 'failed'
     } as const;
     export type StatusEnum = typeof StatusEnum[keyof typeof StatusEnum];

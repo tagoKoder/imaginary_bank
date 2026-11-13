@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -51,6 +51,7 @@ export class SessionApi extends BaseService {
 
     /**
      * Identidad y estado de la sesión actual
+     *  Las credenciales y access tokens permanecen en el servidor; las respuestas HTTP no incluyen tokens OAuth. Usar Cache-Control: no-store. 
      * @endpoint get /api/v1/session
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -105,6 +106,7 @@ export class SessionApi extends BaseService {
 
     /**
      * Devuelve el CSRF token actual (o lo crea si no existe)
+     * Obtiene el token CSRF asociado a la sesión autenticada.  Si todavía no existe un token válido, el BFF genera uno y lo entrega mediante la respuesta HTTP.  El frontend utiliza este token en el encabezado X-CSRF-Token para operaciones que modifican estado.  La operación requiere una sesión válida y no devuelve tokens de acceso OAuth/OIDC. 
      * @endpoint get /api/v1/session/csrf
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -159,6 +161,7 @@ export class SessionApi extends BaseService {
 
     /**
      * Cierra sesión y limpia cookies
+     *  Las credenciales y access tokens permanecen en el servidor; las respuestas HTTP no incluyen tokens OAuth. Usar Cache-Control: no-store. 
      * @endpoint post /api/v1/session/logout
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -224,6 +227,7 @@ export class SessionApi extends BaseService {
 
     /**
      * Rota/renueva sesión server-side y actualiza cookie
+     *  Las credenciales y access tokens permanecen en el servidor; las respuestas HTTP no incluyen tokens OAuth. Usar Cache-Control: no-store. 
      * @endpoint post /api/v1/session/refresh
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.

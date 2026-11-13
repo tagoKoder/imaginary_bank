@@ -1,0 +1,53 @@
+<div class="transfer-page p-4">
+  <p-card header="Nueva transferencia interna">
+    <p class="text-600">Transferencias entre cuentas de Imaginary Bank, incluso de otros clientes.</p>
+    <p *ngIf="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
+    <p *ngIf="uncertain" class="warning" role="alert">Operación de resultado incierto: el formulario está bloqueado para evitar duplicar el pago.</p>
+    <p *ngIf="loadingAccounts">Cargando tus cuentas…</p>
+    <form [formGroup]="form" (ngSubmit)="openReview()" *ngIf="!review" class="fields">
+      <label for="source">Cuenta origen</label>
+      <select id="source" formControlName="source">
+        <option value="">Selecciona cuenta</option>
+        <option *ngFor="let account of accounts" [value]="account.id">
+          {{ account.product_type }} · {{ maskAccount(account.account_number) }} · {{ account.currency }}
+        </option>
+      </select>
+
+      <label for="destination">Número de cuenta destino</label>
+      <div class="search-row">
+        <input id="destination" pInputText formControlName="destination" type="text" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="000000012345" />
+        <button pButton type="button" label="Buscar" [disabled]="lookingUp || form.disabled" (click)="lookupDestination()"></button>
+      </div>
+      <small *ngIf="lookingUp">Consultando destinatario…</small>
+      <section *ngIf="recipient" class="recipient" aria-label="Destinatario validado">
+        <strong>{{ recipient.display_name }}</strong>
+        <div>Cuenta {{ maskAccount(recipient.account_number) }} · {{ recipient.product_type }} · {{ recipient.currency }}</div>
+      </section>
+
+      <label for="amount">Monto ({{ sourceAccount?.currency || 'USD' }})</label>
+      <input id="amount" pInputText type="text" inputmode="decimal" formControlName="amount" placeholder="50.00" />
+      <small>Utiliza punto decimal. Hasta 6 decimales según el contrato.</small>
+
+      <label for="memo">Referencia (opcional)</label>
+      <input id="memo" pInputText type="text" formControlName="memo" maxlength="200" />
+      <div class="actions">
+        <a routerLink="/home">Regresar</a>
+        <button pButton type="submit" label="Revisar transferencia" [disabled]="!canReview()"></button>
+      </div>
+    </form>
+
+    <section *ngIf="review" class="fields" aria-label="Confirmación del pago">
+      <h3>Confirmar transferencia</h3>
+      <div>Cuenta origen: {{ maskAccount(sourceAccount?.account_number) }}</div>
+      <div>Titular destino: <strong>{{ recipient?.display_name }}</strong></div>
+      <div>Cuenta destino: {{ maskAccount(recipient?.account_number) }}</div>
+      <div>Importe: <strong>{{ form.controls.amount.value }} {{ sourceAccount?.currency }}</strong></div>
+      <div>Referencia: {{ form.controls.memo.value || 'Sin referencia' }}</div>
+      <p class="text-600">Confirma los datos antes de enviar. Un pago puede procesarse de forma asíncrona.</p>
+      <div class="actions">
+        <button pButton type="button" class="p-button-outlined" label="Corregir" [disabled]="sending" (click)="cancelReview()"></button>
+        <button pButton type="button" label="Confirmar y enviar" [disabled]="sending || uncertain" (click)="confirmAndSend()"></button>
+      </div>
+    </section>
+  </p-card>
+</div>

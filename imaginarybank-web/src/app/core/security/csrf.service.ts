@@ -1,30 +1,25 @@
+
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, finalize, map, of, shareReplay, tap } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { SessionApi } from '../../api/bff';
 
 @Injectable({ providedIn: 'root' })
 export class CsrfService {
-  private token$ = new BehaviorSubject<string | null>(null);
-  private inflight?: Observable<string>;
+  constructor(private readonly sessionApi: SessionApi) {}
 
-  constructor(private sessionApi: SessionApi) {}
+  async getToken(): Promise<string> {
+    const response = await firstValueFrom(
+      this.sessionApi.getWebCsrfToken()
+    );
 
-  getToken(): Observable<string> {
-    const current = this.token$.value;
-    if (current) return of(current);
-
-    if (!this.inflight) {
-      this.inflight = this.sessionApi.getWebCsrfToken().pipe(
-        map(r => r.csrf_token),
-        tap(t => this.token$.next(t)),
-        shareReplay(1),
-        finalize(() => (this.inflight = undefined))
-      );
+    if (!response.csrf_token) {
+      throw new Error('El BFF no devolvió un token CSRF.');
     }
-    return this.inflight;
+
+    return response.csrf_token;
   }
 
   clear(): void {
-    this.token$.next(null);
+    // No existe un token persistente que invalidar.
   }
 }

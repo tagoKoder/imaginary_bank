@@ -24,8 +24,6 @@ model/activateResponse.ts
 model/confirmKycRequest.ts
 model/confirmKycResponse.ts
 model/counterpartyView.ts
-model/createBeneficiaryRequest.ts
-model/createBeneficiaryResponse.ts
 model/createPaymentRequest.ts
 model/createPaymentResponse.ts
 model/csrfTokenResponse.ts
@@ -48,7 +46,6 @@ model/presignedHeader.ts
 model/presignedUpload.ts
 model/refreshSessionResponse.ts
 model/registrationState.ts
-model/simpleStatusResponse.ts
 model/statementItem.ts
 model/uploadedObject.ts
 model/whoamiResponse.ts

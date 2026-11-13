@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -9,6 +9,9 @@
  */
 
 
+/**
+ * Proyección eventualmente consistente desde eventos de Ledger. Los tres campos son cadenas decimales exactas.
+ */
 export interface AccountBalancesDto { 
     /**
      * Decimal string

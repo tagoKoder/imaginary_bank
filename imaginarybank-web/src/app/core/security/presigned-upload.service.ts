@@ -1,27 +1,41 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '@environment/environment';
 
 export type ExtraHeader = { name: string; value: string };
 
 @Injectable({ providedIn: 'root' })
 export class PresignedUploadService {
-  constructor(private http: HttpClient) {}
+  constructor(private readonly http: HttpClient) {}
 
-  async putFile(url: string, file: File, extraHeaders: ExtraHeader[] = []): Promise<{ etag?: string }> {
-    let headers = new HttpHeaders({
-      'Content-Type': file.type || 'application/octet-stream'
-    });
-
-    for (const h of extraHeaders) {
-      headers = headers.set(h.name, h.value);
+  async putFile(urlText: string, file: File, extraHeaders: ExtraHeader[] = []): Promise<{ etag?: string }> {
+    const url = new URL(urlText);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(local && !environment.production)) {
+      throw new Error('La URL prefirmada debe utilizar HTTPS.');
     }
-
-    const res = await firstValueFrom(
-      this.http.put(url, file, { headers, observe: 'response', responseType: 'text' })
+    if (url.username || url.password) {
+      throw new Error('URL prefirmada inválida.');
+    }
+    let headers = new HttpHeaders({ 'Content-Type': file.type });
+    const forbidden = new Set(['authorization', 'cookie', 'x-csrf-token']);
+    for (const entry of extraHeaders) {
+      if (forbidden.has(entry.name.toLowerCase())) {
+        throw new Error('La configuración de subida contiene un header prohibido.');
+      }
+      headers = headers.set(entry.name, entry.value);
+    }
+    // No activar withCredentials: no se envía la cookie del BFF a S3.
+    const response = await firstValueFrom(
+      this.http.put(url.toString(), file, {
+        headers,
+        withCredentials: false,
+        observe: 'response',
+        responseType: 'text'
+      })
     ) as HttpResponse<string>;
 
-    const etag = res.headers.get('ETag')?.replaceAll('"', '') ?? undefined;
-    return { etag };
+    return { etag: response.headers.get('ETag')?.replaceAll('"', '') ?? undefined };
   }
 }

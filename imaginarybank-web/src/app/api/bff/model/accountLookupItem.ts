@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -16,7 +16,7 @@ export interface AccountLookupItemDto {
      */
     account_number: string;
     /**
-     * Nombre mostrado del titular (demo).
+     * Nombre de presentación limitado para la confirmación del destinatario, sujeto a políticas de privacidad y prevención de enumeración.
      */
     display_name: string;
     product_type: string;
