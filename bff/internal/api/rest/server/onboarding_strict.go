@@ -14,6 +14,13 @@ func (s *Server) StartOnboarding(
 	return s.onboarding.StartOnboardingStrict(ctx, *req.Body)
 }
 
+func (s *Server) VerifyOnboardingEmail(
+	ctx context.Context,
+	req openapi.VerifyOnboardingEmailRequestObject,
+) (openapi.VerifyOnboardingEmailResponseObject, error) {
+	return s.onboarding.VerifyOnboardingEmailStrict(ctx, *req.Body)
+}
+
 func (s *Server) ConfirmOnboardingKyc(
 	ctx context.Context,
 	req openapi.ConfirmOnboardingKycRequestObject,

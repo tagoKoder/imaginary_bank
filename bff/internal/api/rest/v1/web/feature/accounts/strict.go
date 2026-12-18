@@ -156,10 +156,16 @@ func (h *Handler) LookupByNumberStrict(
 
 	// requerido por OpenAPI
 	acctNum := params.AccountNumber
-	if acctNum == "" {
+	validNumber := len(acctNum) == 12
+	for _, ch := range acctNum {
+		if ch < '0' || ch > '9' {
+			validNumber = false
+		}
+	}
+	if !validNumber {
 		return openapi.LookupAccountByNumber400JSONResponse(openapi.ErrorResponse{
 			Code:    "BAD_REQUEST",
-			Message: "missing account_number",
+			Message: "account_number must contain 12 digits",
 			Details: &map[string]interface{}{"correlation_id": corrId},
 		}), nil
 	}

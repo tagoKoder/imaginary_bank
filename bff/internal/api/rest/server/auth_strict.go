@@ -87,6 +87,26 @@ func (s *Server) CompleteWebLogin(
 		}), nil
 	}
 
+	// Destino validado dentro de Angular.
+	safePath := s.deps.Redirect.Safe(
+		out.RedirectAfterLogin,
+	)
+
+	frontendURL, err := util.FrontendRedirect(
+		s.deps.Config.FrontendOrigin,
+		safePath,
+		s.deps.Config.Env,
+	)
+
+	if err != nil {
+		return openapi.CompleteWebLogin502JSONResponse(
+			openapi.ErrorResponse{
+				Code:    "FRONTEND_REDIRECT_ERROR",
+				Message: "Frontend redirect is not configured correctly",
+			},
+		), nil
+	}
+
 	// Cookie de sesión + CSRF token
 	if _, csrfErr := s.deps.CSRF.IssueForSession(w, out.SessionID); csrfErr != nil {
 		return openapi.CompleteWebLogin502JSONResponse(openapi.ErrorResponse{Code: "INTERNAL", Message: "cannot issue csrf token"}), nil
@@ -98,7 +118,7 @@ func (s *Server) CompleteWebLogin(
 
 	return openapi.CompleteWebLogin302Response{
 		Headers: openapi.CompleteWebLogin302ResponseHeaders{
-			Location: s.deps.Redirect.Safe(out.RedirectAfterLogin),
+			Location: frontendURL,
 		},
 	}, nil
 }

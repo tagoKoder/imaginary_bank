@@ -38,6 +38,9 @@ type Config struct {
 	TokenCacheSkewSeconds int
 
 	CSRFSecret string
+
+	OIDCIssuer     string
+	FrontendOrigin string
 }
 
 func Load() Config {
@@ -71,6 +74,9 @@ func Load() Config {
 		TokenCacheSkewSeconds: mustInt(getenv("TOKEN_CACHE_SKEW_SECONDS", "30")),
 
 		CSRFSecret: getenv("CSRF_SECRET", ""),
+
+		OIDCIssuer:     getenv("OIDC_ISSUER", ""),
+		FrontendOrigin: getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
 	}
 }
 

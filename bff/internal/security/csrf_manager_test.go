@@ -1,3 +1,4 @@
+// bff/internal/security/csrf_manager_test.go
 package security
 
 import (

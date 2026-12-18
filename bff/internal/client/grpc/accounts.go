@@ -25,7 +25,7 @@ func NewAccountsClient(conn *grpc.ClientConn) *AccountsClient {
 	return &AccountsClient{
 		customers: accountsv1.NewCustomersServiceClient(conn),
 		accounts:  accountsv1.NewAccountsServiceClient(conn),
-		timeout:   5 * time.Second,
+		timeout:   10 * time.Second,
 	}
 }
 
@@ -244,7 +244,6 @@ func (c *AccountsClient) GetAccountByNumber(ctx context.Context, in ports.GetAcc
 	return ports.GetAccountByNumberOutput{
 		Account: ports.AccountLookupView{
 			AccountID:     res.Account.AccountId,
-			CustomerID:    res.Account.CustomerId,
 			AccountNumber: res.Account.AccountNumber,
 			DisplayName:   res.Account.DisplayName,
 			ProductType:   pt,

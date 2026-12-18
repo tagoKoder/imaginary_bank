@@ -29,8 +29,8 @@ func AccessLog() func(http.Handler) http.Handler {
 			if rt == "" {
 				rt = r.URL.Path // fallback
 			}
-			log.Printf("cid=%s %s %s -> %d (%s)", cid, r.Method, rt, sw.status, time.Since(start))
 			next.ServeHTTP(sw, r)
+			log.Printf("cid=%s %s %s -> %d (%s)", cid, r.Method, rt, sw.status, time.Since(start))
 		})
 	}
 }

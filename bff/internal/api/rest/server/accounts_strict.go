@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"github.com/tagoKoder/bff/internal/api/rest/middleware"
 
 	openapi "github.com/tagoKoder/bff/internal/api/rest/gen/openapi"
 )
@@ -26,6 +27,9 @@ func (s *Server) LookupAccountByNumber(
 	ctx context.Context,
 	req openapi.LookupAccountByNumberRequestObject,
 ) (openapi.LookupAccountByNumberResponseObject, error) {
+	if w, ok := middleware.GetHTTPResponseWriter(ctx); ok {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	return s.accounts.LookupByNumberStrict(ctx, req.Params)
 }
 

@@ -108,10 +108,11 @@ type StartRegistrationInput struct {
 }
 
 type StartRegistrationOutput struct {
-	RegistrationID   string
-	State            string // started|...
-	CreatedAtRFC3339 string
-	Uploads          []PresignedUpload
+	RegistrationToken string
+	RegistrationID    string
+	State             string // started|...
+	CreatedAtRFC3339  string
+	Uploads           []PresignedUpload
 }
 
 type UploadedObject struct {
@@ -131,10 +132,22 @@ type KycObjectStatus struct {
 	ETag    string
 }
 
-type ConfirmRegistrationKycInput struct {
+type VerifyRegistrationEmailInput struct {
+	RegistrationID    string
+	RegistrationToken string
+	OTPCode           string
+}
+
+type VerifyRegistrationEmailOutput struct {
 	RegistrationID string
-	Objects        []UploadedObject
-	Channel        string
+	Verified       bool
+}
+
+type ConfirmRegistrationKycInput struct {
+	RegistrationToken string
+	RegistrationID    string
+	Objects           []UploadedObject
+	Channel           string
 }
 
 type ConfirmRegistrationKycOutput struct {
@@ -173,6 +186,16 @@ type ActivateRegistrationOutput struct {
 	CorrelationID    string
 }
 
+type LinkRegistrationIdentityInput struct {
+	RegistrationID    string
+	RegistrationToken string
+}
+
+type LinkRegistrationIdentityOutput struct {
+	RegistrationID string
+	Linked         bool
+}
+
 type IdentityPort interface {
 	StartOidcLogin(ctx context.Context, in StartOidcLoginInput) (StartOidcLoginOutput, error)
 	CompleteOidcLogin(ctx context.Context, in CompleteOidcLoginInput) (CompleteOidcLoginOutput, error)
@@ -182,6 +205,8 @@ type IdentityPort interface {
 
 	// Onboarding presigned
 	StartRegistration(ctx context.Context, in StartRegistrationInput) (StartRegistrationOutput, error)
+	VerifyRegistrationEmail(ctx context.Context, in VerifyRegistrationEmailInput) (VerifyRegistrationEmailOutput, error)
 	ConfirmRegistrationKyc(ctx context.Context, in ConfirmRegistrationKycInput) (ConfirmRegistrationKycOutput, error)
 	ActivateRegistration(ctx context.Context, in ActivateRegistrationInput) (ActivateRegistrationOutput, error)
+	LinkRegistrationIdentity(ctx context.Context, in LinkRegistrationIdentityInput) (LinkRegistrationIdentityOutput, error)
 }
