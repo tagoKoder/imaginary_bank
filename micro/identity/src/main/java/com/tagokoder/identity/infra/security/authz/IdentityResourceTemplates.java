@@ -18,9 +18,6 @@ public class IdentityResourceTemplates {
       List<EntityItem> extraEntities,
       Map<String, AttributeValue> contextAttrs
   ) {}
-
-  // ⚠️ Si aún no tienes estos entityTypes en tu schema, NO pongas rutas en AUTHZ todavía.
-  // Puedes dejar todo en AUTHN_ONLY y ya. Esto es “future-proof”.
   private static final String SYSTEM_TYPE       = "ImaginaryBank::System";
   private static final String REGISTRATION_TYPE = "ImaginaryBank::Registration";
   private static final String SESSION_TYPE      = "ImaginaryBank::Session";

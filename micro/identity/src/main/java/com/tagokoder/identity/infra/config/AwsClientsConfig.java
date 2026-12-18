@@ -1,5 +1,7 @@
 package com.tagokoder.identity.infra.config;
 
+import java.net.URI;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -12,8 +14,13 @@ import software.amazon.awssdk.services.verifiedpermissions.VerifiedPermissionsCl
 @Configuration
 public class AwsClientsConfig {
 
+    private static boolean local(AppProps props) {
+        return "local".equalsIgnoreCase(props.env());
+    }
+
     @Bean
     VerifiedPermissionsClient verifiedPermissionsClient(AppProps props) {
+        // AVP is the production authorization backend. Never point it to LocalStack.
         return VerifiedPermissionsClient.builder()
                 .region(Region.of(props.aws().region()))
                 .build();
@@ -21,8 +28,11 @@ public class AwsClientsConfig {
 
     @Bean
     EventBridgeClient eventBridgeClient(AppProps props) {
-        return EventBridgeClient.builder()
-                .region(Region.of(props.aws().region()))
-                .build();
+        var builder = EventBridgeClient.builder()
+                .region(Region.of(props.aws().region()));
+        if (local(props)) {
+            builder.endpointOverride(URI.create("http://localstack:4566"));
+        }
+        return builder.build();
     }
 }

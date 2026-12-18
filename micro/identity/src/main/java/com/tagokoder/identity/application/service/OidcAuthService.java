@@ -28,7 +28,6 @@ import com.tagokoder.identity.infra.audit.AuditEventV1;
 import com.tagokoder.identity.infra.security.OidcIdTokenValidator;
 import com.tagokoder.identity.infra.security.grpc.CorrelationServerInterceptor;
 
-import jakarta.transaction.Transactional;
 @Service
 public class OidcAuthService implements StartLoginUseCase, CompleteLoginUseCase {
 
@@ -89,7 +88,8 @@ public class OidcAuthService implements StartLoginUseCase, CompleteLoginUseCase 
         String authUrl = idpClient.buildAuthorizationUrl(state, nonce, codeChallenge, redirectUri);
         var cid = CorrelationServerInterceptor.getCorrelationId();
 
-        audit.publish(new AuditEventV1(
+        try {
+            audit.publish(new AuditEventV1(
         "1.0",
         Instant.now(),
         "identity",
@@ -102,7 +102,10 @@ public class OidcAuthService implements StartLoginUseCase, CompleteLoginUseCase 
         Map.of("channel", command.channel()),
         Map.of(),
         null
-        ));
+            ));
+        } catch (Exception ignored) {
+            // La disponibilidad del bus de auditoría no debe impedir el inicio OIDC.
+        }
 
         return new StartLoginResponse(authUrl, state);
     }
@@ -121,7 +124,11 @@ public class OidcAuthService implements StartLoginUseCase, CompleteLoginUseCase 
 
         // 2) Extraer identidad desde el token (preferente)
         String subject = idJwt.getSubject();
-        String email = idJwt.getClaimAsString("email");
+        if (subject == null || subject.isBlank()) {
+            throw new IllegalStateException("ID token is missing subject");
+        }
+        String verifiedEmail = idJwt.getClaimAsString("email");
+        String email = verifiedEmail;
         String name  = idJwt.getClaimAsString("name");
 
         // Grupos/roles
@@ -148,9 +155,17 @@ public class OidcAuthService implements StartLoginUseCase, CompleteLoginUseCase 
                         Instant.now()
                 ));
 
-        if (!identity.isActive()) identity = identity.activate();
+        // No rehabilitar automáticamente identidades suspendidas o deshabilitadas.
+        if (!identity.isActive()) {
+            throw new IllegalStateException("Identity is not active");
+        }
         identity = identityRepo.save(identity);
-        linkIdentityToCustomerIfPossible(identity.getId(), email);
+
+        // Nunca usar email recuperado de UserInfo como prueba de propiedad.
+        // Un email verificado tampoco debe ser la única evidencia de asociación bancaria.
+        // La vinculación se deja pendiente de validar la intención de registro
+        // y su prueba de posesión en el flujo de onboarding.
+        // linkIdentityToCustomerIfPossible(identity.getId(), verifiedEmail);
         // 3) Sesión server-side: guardas refresh token cifrado + hash
         var created = createSessionUseCase.createSession(
             identity, 
@@ -219,25 +234,7 @@ public class OidcAuthService implements StartLoginUseCase, CompleteLoginUseCase 
         }
     }
 
-    @Transactional
-    private void linkIdentityToCustomerIfPossible(UUID identityId, String email) {
-    if (email == null || email.isBlank()) return;
-
-    var regOpt = registrationRepo.findLatestByEmail(email); // crear este método
-    if (regOpt.isEmpty()) return;
-
-    var reg = regOpt.get();
-
-    // 1) persistir identityId dentro del registro (para el caso login->activate)
-    if (reg.getIdentityId() == null) {
-        reg.setIdentityId(identityId);
-        registrationRepo.save(reg);
-    }
-
-    // 2) si ya existe customerId, link inmediato
-    if (reg.getCustomerId() != null && !reg.getCustomerId().isBlank()) {
-        identityLinks.upsert(identityId, reg.getCustomerId());
-    }
-    }
-
+    // La vinculación identity->customer debe realizarse desde un caso de uso
+    // que compruebe un registro autenticado/validado, no mediante coincidencia
+    // de correo. No se modifica el contrato de los repositorios en esta fase.
 }

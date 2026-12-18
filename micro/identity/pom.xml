@@ -28,7 +28,7 @@
         <grpc.version>1.66.0</grpc.version>
 
         <!-- Version publicada en GitHub Packages -->
-        <bank-contracts.version>0.3.0</bank-contracts.version>
+        <bank-contracts.version>0.8.0</bank-contracts.version>
     </properties>
 
     <!-- Repositorio de contratos centralizados -->
@@ -219,6 +219,11 @@
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
             <version>2.9.2</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
 
         <!-- ================================================= -->

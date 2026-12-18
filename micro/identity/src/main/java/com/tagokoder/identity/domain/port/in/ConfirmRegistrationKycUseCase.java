@@ -11,9 +11,10 @@ public interface ConfirmRegistrationKycUseCase {
 
     ConfirmRegistrationKycResult confirm(ConfirmRegistrationKycCommand command);
 
-    public record ConfirmRegistrationKycCommand(
+    record ConfirmRegistrationKycCommand(
         UUID registrationId,
-        List<UploadedObject> objects
+        List<UploadedObject> objects,
+        String registrationToken
     ) {}
     
     public record ConfirmRegistrationKycResult(

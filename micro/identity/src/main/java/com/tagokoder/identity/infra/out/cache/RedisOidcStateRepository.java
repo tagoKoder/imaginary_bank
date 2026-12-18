@@ -11,7 +11,7 @@ import java.time.Duration;
 public class RedisOidcStateRepository implements OidcStateRepositoryPort {
 
     private final StringRedisTemplate redis;
-    private final JsonMapper  om = new JsonMapper();
+    private final JsonMapper om = new JsonMapper();
 
     public RedisOidcStateRepository(StringRedisTemplate redis) {
         this.redis = redis;
@@ -29,15 +29,12 @@ public class RedisOidcStateRepository implements OidcStateRepositoryPort {
 
     @Override
     public OidcState loadAndRemove(String state) {
-        String k = key(state);
-        String value = redis.opsForValue().get(k);
+        // Atomic Redis GETDEL: prevents two concurrent callbacks consuming the same state.
+        String value = redis.opsForValue().getAndDelete(key(state));
         if (value == null) return null;
-
-        redis.delete(k);
-
         try {
             var p = om.readValue(value, Payload.class);
-            return new OidcState(p.codeVerifier, p.redirectAfterLogin, p.nonce);
+            return new OidcState(p.codeVerifier(), p.redirectAfterLogin(), p.nonce());
         } catch (Exception e) {
             throw new IllegalStateException("Invalid OIDC state payload", e);
         }

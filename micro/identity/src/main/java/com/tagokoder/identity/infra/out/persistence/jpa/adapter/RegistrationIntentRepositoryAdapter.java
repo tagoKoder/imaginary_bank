@@ -54,9 +54,12 @@ public class RegistrationIntentRepositoryAdapter implements RegistrationIntentRe
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<RegistrationIntent> findById(UUID registrationId) {
-        return jpa.findById(registrationId).map(mapper::toDomain);
+        return jpa.findById(registrationId)
+                .map(mapper::toDomain);
     }
+
 
         private void mergeFinalKycObjects(RegistrationIntent domain, RegistrationIntentEntity entity) {
         List<FinalizedObject> incoming = domain.getKycObjects() == null ? List.of() : domain.getKycObjects();
@@ -106,6 +109,27 @@ public class RegistrationIntentRepositoryAdapter implements RegistrationIntentRe
     public Optional<RegistrationIntent> findLatestByEmail(String email) {
         return jpa.findTopByEmailIgnoreCaseOrderByUpdatedAtDesc(email)
                 .map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public boolean linkIdentityIfUnassigned(
+            UUID registrationId,
+            UUID identityId) {
+
+        if (registrationId == null || identityId == null) {
+            throw new IllegalArgumentException(
+                    "Registration and identity are required"
+            );
+        }
+
+        int updated = jpa.linkIdentityIfUnassigned(
+                registrationId,
+                identityId,
+                java.time.Instant.now()
+        );
+
+        return updated == 1;
     }
 
 

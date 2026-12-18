@@ -1,6 +1,7 @@
 package com.tagokoder.identity.infra.security;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -27,35 +28,62 @@ public class OidcIdTokenValidator {
     }
 
     public Jwt validate(String idToken, String expectedNonce) {
+        if (idToken == null || idToken.isBlank() || expectedNonce == null || expectedNonce.isBlank()) {
+            throw invalid("Missing ID token or expected nonce");
+        }
+        String provider = props.getProvider();
+        if (provider == null) {
+            throw new IllegalStateException("identity.oidc.provider is required");
+        }
+        provider = provider.trim().toLowerCase(Locale.ROOT);
+        if (!provider.equals("cognito") && !provider.equals("keycloak")) {
+            throw new IllegalStateException("Unsupported OIDC provider: " + provider);
+        }
+        if (props.getClientId() == null || props.getClientId().isBlank()) {
+            throw new IllegalStateException("identity.oidc.clientId is required");
+        }
+
         var meta = discovery.getMetadata();
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(meta.jwks_uri()).build();
 
-        OAuth2TokenValidator<Jwt> withIssuer = JwtValidators.createDefaultWithIssuer(meta.issuer());
-
-        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> {
-            var aud = jwt.getAudience();
-            if (aud != null && aud.contains(props.getClientId())) return OAuth2TokenValidatorResult.success();
-            return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "aud mismatch", null));
+        OAuth2TokenValidator<Jwt> issuerAndTime = JwtValidators.createDefaultWithIssuer(meta.issuer());
+        OAuth2TokenValidator<Jwt> audience = jwt -> {
+            if (jwt.getAudience() != null && jwt.getAudience().contains(props.getClientId())) {
+                return OAuth2TokenValidatorResult.success();
+            }
+            return OAuth2TokenValidatorResult.failure(
+                new OAuth2Error("invalid_token", "ID token audience mismatch", null));
         };
-
-        // Cognito: token_use debe ser "id"
-        OAuth2TokenValidator<Jwt> tokenUseValidator = jwt -> {
-            String tokenUse = jwt.getClaimAsString("token_use");
-            if (tokenUse == null || !"id".equals(tokenUse)) {
-                return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "token_use must be id", null));
+        OAuth2TokenValidator<Jwt> tokenType = jwt -> {
+            if ("cognito".equals(providerForValidation())) {
+                if ("id".equals(jwt.getClaimAsString("token_use"))) {
+                    return OAuth2TokenValidatorResult.success();
+                }
+                return OAuth2TokenValidatorResult.failure(
+                    new OAuth2Error("invalid_token", "Cognito token_use must be id", null));
+            }
+            // Keycloak normally does not issue Cognito's token_use claim.
+            // Reject an access-token claim if someone presents one as an ID token.
+            if (jwt.hasClaim("token_use")) {
+                return OAuth2TokenValidatorResult.failure(
+                    new OAuth2Error("invalid_token", "Unexpected token_use on Keycloak ID token", null));
             }
             return OAuth2TokenValidatorResult.success();
         };
-
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(withIssuer, audienceValidator, tokenUseValidator));
-
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(issuerAndTime, audience, tokenType));
         Jwt jwt = decoder.decode(idToken);
-
-        String nonce = jwt.getClaimAsString("nonce");
-        if (nonce == null || expectedNonce == null || !nonce.equals(expectedNonce)) {
-            throw new JwtValidationException("nonce mismatch",
-                    List.of(new OAuth2Error("invalid_token", "nonce mismatch", null)));
+        if (!expectedNonce.equals(jwt.getClaimAsString("nonce"))) {
+            throw invalid("ID token nonce mismatch");
         }
         return jwt;
+    }
+
+    private String providerForValidation() {
+        return props.getProvider().trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static JwtValidationException invalid(String message) {
+        return new JwtValidationException(message,
+            List.of(new OAuth2Error("invalid_token", message, null)));
     }
 }

@@ -38,13 +38,30 @@ spring:
       ssl: 
         enabled: ${REDIS_SSL:false}
 
+  mail:
+    host: ${SPRING_MAIL_HOST:}
+    port: ${SPRING_MAIL_PORT:1025}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE:false}
+            required: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED:false}
+
 # gRPC (tu docker-compose usa 9091 para identity)
 grpc:
   server:
     port: ${GRPC_PORT:9091}
     reflection-service-enabled: ${GRPC_REFLECTION_ENABLED:false}
 
-
+  
+registration:
+  otp:
+    hmac-key-b64: ${REGISTRATION_OTP_HMAC_KEY_B64:}
+    mail-from: ${REGISTRATION_OTP_FROM:}
 
 
 # ---------------------------
@@ -59,8 +76,8 @@ app:
     endpoint: ${AWS_LOCALSTACK_ENDPOINT:http://localstack:4566}
     useLocalstack: ${USE_LOCALSTACK:true}
   security:
-    issuerUri: ${COGNITO_ISSUER:}               # opcional si authn none
-    audience: ${COGNITO_CLIENT_ID:}             # opcional si authn none
+    issuerUri: ${OIDC_ISSUER:${COGNITO_ISSUER:}}
+    audience: ${OIDC_AUDIENCE:${OIDC_CLIENT_ID:${COGNITO_CLIENT_ID:}}}
     hashSalt: ${SECURITY_HASH_SALT:change-me}
     channel: ${CHANNEL:web}
 
@@ -120,7 +137,10 @@ identity:
     provider: ${OIDC_PROVIDER:cognito}
     bffCallbackUrl: ${BFF_CALLBACK_URL:http://localhost:8080/api/v1/auth/oidc/callback}
 
-    issuer: ${COGNITO_ISSUER:}
+    issuer: ${OIDC_ISSUER:${COGNITO_ISSUER:}}
+    clientId: ${OIDC_CLIENT_ID:${COGNITO_CLIENT_ID:}}
+    clientSecret: ${OIDC_CLIENT_SECRET:${COGNITO_CLIENT_SECRET:}}
+
     discoveryEnabled: ${OIDC_DISCOVERY_ENABLED:true}
 
     # overrides opcionales (si discoveryEnabled=false)
@@ -129,14 +149,19 @@ identity:
     userInfoUrl: ${OIDC_USERINFO_URL:}
     revocationUrl: ${OIDC_REVOCATION_URL:}
 
-    clientId: ${COGNITO_CLIENT_ID:}
-    clientSecret: ${COGNITO_CLIENT_SECRET:}
+
 
     scope: ${OIDC_SCOPE:openid profile email}
     allowedRedirectPrefixes:
       - "/"
       - "/app"
       - "/dashboard"
+  m2m:
+    token-url: ${OIDC_SERVICE_TOKEN_URL:}
+    client-id: ${OIDC_SERVICE_CLIENT_ID:}
+    client-secret: ${OIDC_SERVICE_CLIENT_SECRET:}
+    scope: ${OIDC_SERVICE_SCOPE:}
+
 
 logging:
   level:

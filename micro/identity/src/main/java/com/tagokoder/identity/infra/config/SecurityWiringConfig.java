@@ -13,7 +13,7 @@ import com.tagokoder.identity.infra.security.authz.RouteAuthzRegistry;
 import com.tagokoder.identity.infra.security.avp.AvpAuthorizer;
 import com.tagokoder.identity.infra.security.grpc.AuthzServerInterceptor;
 import com.tagokoder.identity.infra.security.grpc.CorrelationServerInterceptor;
-import com.tagokoder.identity.infra.security.grpc.NoAuthzServerInterceptor;
+import com.tagokoder.identity.infra.security.grpc.LocalStrictAuthzServerInterceptor;
 
 import io.grpc.ServerInterceptor;
 import software.amazon.awssdk.services.eventbridge.EventBridgeClient;
@@ -29,8 +29,8 @@ public class SecurityWiringConfig {
 
   @Bean(name = "authzInterceptor")
   @Profile({ "local"})
-  public ServerInterceptor authzInterceptorLocal() {
-    return new NoAuthzServerInterceptor();
+  public ServerInterceptor authzInterceptorLocal(RouteAuthzRegistry registry, JwtDecoder jwtDecoder) {
+    return new LocalStrictAuthzServerInterceptor(registry, jwtDecoder);
   }
 
   @Bean(name = "authzAuditPublisher")
