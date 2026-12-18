@@ -1,0 +1,427 @@
+{
+  "ImaginaryBank": {
+    "entityTypes": {
+      "User": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "customer_id": {
+              "type": "String",
+              "required": true
+            },
+            "active": {
+              "type": "Boolean",
+              "required": true
+            }
+          }
+        }
+      },
+      "Account": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "owner_customer_id": {
+              "type": "String",
+              "required": true
+            }
+          }
+        }
+      },
+      "Customer": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "customer_id": {
+              "type": "String",
+              "required": true
+            }
+          }
+        }
+      },
+      "Payment": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "owner_customer_id": {
+              "type": "String",
+              "required": true
+            }
+          }
+        }
+      },
+      "Service": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "client_id": {
+              "type": "String",
+              "required": true
+            },
+            "active": {
+              "type": "Boolean",
+              "required": true
+            }
+          }
+        }
+      },
+      "SystemCredit": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "account_id": {
+              "type": "String",
+              "required": true
+            },
+            "currency": {
+              "type": "String",
+              "required": true
+            },
+            "amount": {
+              "type": "String",
+              "required": true
+            },
+            "external_ref": {
+              "type": "String",
+              "required": true
+            },
+            "reason": {
+              "type": "String",
+              "required": true
+            },
+            "idempotency_key": {
+              "type": "String",
+              "required": true
+            }
+          }
+        }
+      },
+      "AccountValidation": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "account_id": {
+              "type": "String",
+              "required": true
+            },
+            "currency": {
+              "type": "String",
+              "required": true
+            },
+            "amount": {
+              "type": "String",
+              "required": true
+            }
+          }
+        }
+      },
+      "OwnershipLookup": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "account_id": {
+              "type": "String",
+              "required": true
+            }
+          }
+        }
+      },
+      "RecipientLookup": {
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
+      "PaymentHold": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "source_account_id": {
+              "type": "String",
+              "required": true
+            },
+            "destination_account_id": {
+              "type": "String",
+              "required": true
+            },
+            "currency": {
+              "type": "String",
+              "required": true
+            },
+            "hold_id": {
+              "type": "String",
+              "required": true
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "accounts:read": {
+        "appliesTo": {
+          "principalTypes": [
+            "User"
+          ],
+          "resourceTypes": [
+            "Account"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "accounts:balances_read": {
+        "appliesTo": {
+          "principalTypes": [
+            "User"
+          ],
+          "resourceTypes": [
+            "Account"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "accounts:limits_patch": {
+        "appliesTo": {
+          "principalTypes": [
+            "User"
+          ],
+          "resourceTypes": [
+            "Account"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "customers:patch": {
+        "appliesTo": {
+          "principalTypes": [
+            "User"
+          ],
+          "resourceTypes": [
+            "Customer"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "ledger.payments.get": {
+        "appliesTo": {
+          "principalTypes": [
+            "User"
+          ],
+          "resourceTypes": [
+            "Payment"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "customers:create": {
+        "appliesTo": {
+          "principalTypes": [
+            "Service"
+          ],
+          "resourceTypes": [
+            "Customer"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "accounts:open_with_bonus": {
+        "appliesTo": {
+          "principalTypes": [
+            "Service"
+          ],
+          "resourceTypes": [
+            "Account"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "ledger.accounts.credit_system": {
+        "appliesTo": {
+          "principalTypes": [
+            "Service"
+          ],
+          "resourceTypes": [
+            "SystemCredit"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "accounts:validate_bonus": {
+        "appliesTo": {
+          "principalTypes": [
+            "Service"
+          ],
+          "resourceTypes": [
+            "AccountValidation"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "accounts:ownership_resolve": {
+        "appliesTo": {
+          "principalTypes": [
+            "Service"
+          ],
+          "resourceTypes": [
+            "OwnershipLookup"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "ledger.statement.list": {
+        "appliesTo": {
+          "principalTypes": [
+            "User"
+          ],
+          "resourceTypes": [
+            "Account"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "accounts:lookup": {
+        "appliesTo": {
+          "principalTypes": [
+            "User"
+          ],
+          "resourceTypes": [
+            "RecipientLookup"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "ledger.payments.post": {
+        "appliesTo": {
+          "principalTypes": [
+            "User"
+          ],
+          "resourceTypes": [
+            "Account"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      },
+      "accounts:hold_reserve": {
+        "appliesTo": {
+          "principalTypes": [
+            "Service"
+          ],
+          "resourceTypes": [
+            "PaymentHold"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "mfa_verified": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

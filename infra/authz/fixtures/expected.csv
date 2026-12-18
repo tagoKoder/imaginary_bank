@@ -1,0 +1,5 @@
+case,principal,action,resource,expected
+owner_read,alice,accounts.read,account-001,ALLOW
+cross_customer_read,alice,accounts.read,account-002,DENY
+other_customer_read,bob,accounts.read,account-001,DENY
+unknown_action,alice,accounts.delete,account-001,DENY
