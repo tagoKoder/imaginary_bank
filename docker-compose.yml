@@ -1,5 +1,3 @@
-version: "3.9"
-
 name: microservice-workspace
 
 networks:
@@ -9,6 +7,15 @@ networks:
 volumes:
   pgdata:
   localstack-data:
+
+
+secrets:
+  maven_settings:
+    file: ./.secrets/maven-settings.xml
+
+  github_packages_token:
+    environment: GITHUB_PACKAGES_TOKEN
+
 
 services:
   # ---------------------------
@@ -41,7 +48,7 @@ services:
     container_name: bank-localstack
     environment:
       # Servicios AWS emulados
-      SERVICES: s3,sqs,sns,eventbridge,iam,sts,logs
+      SERVICES: s3,sqs,sns,eventbridge,iam,sts,logs,events
       AWS_DEFAULT_REGION: ${AWS_REGION:-us-east-1}
       DEBUG: ${LOCALSTACK_DEBUG:-0}
       # Persistencia opcional
@@ -103,6 +110,9 @@ services:
     build:
       context: ./micro/identity
       dockerfile: Dockerfile
+      secrets:
+        - maven_settings
+        - github_packages_token
     container_name: bank-identity
     env_file:
       - ./micro/identity/.env
@@ -130,6 +140,9 @@ services:
     build:
       context: ./micro/account
       dockerfile: Dockerfile
+      secrets:
+        - maven_settings
+        - github_packages_token
     container_name: bank-account
     env_file:
       - ./micro/account/.env

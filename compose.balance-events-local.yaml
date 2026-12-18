@@ -1,0 +1,12 @@
+services:
+  account:
+    environment:
+      MESSAGING_SQS_ENABLED: "true"
+      APP_AWS_LEDGEREVENTSQUEUEURL: "http://localstack:4566/000000000000/ledger-events"
+      AWS_LEDGER_EVENTS_QUEUE_URL: "http://localstack:4566/000000000000/ledger-events"
+      PAYMENT_EXECUTION_ENABLED: "${PAYMENT_EXECUTION_ENABLED:-false}"
+
+  ledger:
+    environment:
+      DOMAIN_EVENTBUS_NAME: "default"
+      PAYMENT_EXECUTION_ENABLED: "${PAYMENT_EXECUTION_ENABLED:-false}"

@@ -1,0 +1,31 @@
+services:
+  bff:
+    build:
+      context: ./bff
+      dockerfile: Dockerfile
+
+    container_name: bank-bff
+
+    env_file:
+      - ./bff/.env
+
+    depends_on:
+      redis:
+        condition: service_started
+
+      identity:
+        condition: service_healthy
+
+      account:
+        condition: service_healthy
+
+      ledger:
+        condition: service_started
+
+    ports:
+      - "8080:8080"
+
+    networks:
+      - banknet
+
+    restart: unless-stopped

@@ -1,0 +1,12 @@
+services:
+  localstack:
+    networks:
+      banknet:
+        aliases:
+          - s3.imaginarybank.test
+
+  identity:
+    environment:
+      AWS_LOCALSTACK_ENDPOINT: http://s3.imaginarybank.test:4566
+      S3_ENDPOINT: http://s3.imaginarybank.test:4566
+      S3_PRESIGN_ENDPOINT: http://s3.imaginarybank.test:4566

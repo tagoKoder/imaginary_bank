@@ -1,0 +1,8 @@
+# Add only in local environments. Default is fail-closed.
+services:
+  account:
+    environment:
+      PAYMENT_EXECUTION_ENABLED: "${PAYMENT_EXECUTION_ENABLED:-false}"
+  ledger:
+    environment:
+      PAYMENT_EXECUTION_ENABLED: "${PAYMENT_EXECUTION_ENABLED:-false}"

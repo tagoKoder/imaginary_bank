@@ -1,0 +1,11 @@
+services:
+  identity:
+    env_file:
+      - ./micro/identity/.env
+      - ./infra/local/keycloak/generated/identity-service.env
+      - ./infra/authz/local-pdp/.env
+
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      OIDC_SERVICE_CLIENT_ID: imaginary-bank-identity-service
+      OIDC_SERVICE_TOKEN_URL: http://auth.imaginarybank.test:8180/realms/imaginary-bank/protocol/openid-connect/token

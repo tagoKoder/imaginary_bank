@@ -1,0 +1,21 @@
+{
+  "clientId": "imaginary-bank-bff",
+  "flowAlias": "imaginary-bank-browser-mfa-v1",
+  "executions": [
+    {
+      "provider": "auth-username-password-form",
+      "reference": "pwd",
+      "configAlias": "imaginary-bank-mfa-v1-password"
+    },
+    {
+      "provider": "auth-otp-form",
+      "reference": "otp",
+      "configAlias": "imaginary-bank-mfa-v1-otp"
+    }
+  ],
+  "registrationRequiredAction": {
+    "alias": "CONFIGURE_TOTP",
+    "enabled": true,
+    "defaultAction": true
+  }
+}
