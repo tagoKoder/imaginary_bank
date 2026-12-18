@@ -14,6 +14,7 @@ import { environment } from '../environments/environment';
 import Lara from '@primeuix/themes/lara'
 import { providePrimeNG } from 'primeng/config';
 import { BASE_PATH } from './api/bff';
+import { csrfInterceptor } from './core/interceptors/csrf.interceptor';
 export const appConfig: ApplicationConfig = {
   providers: [
     { provide: BASE_PATH, useValue: environment.bffBasePath || '' },
@@ -31,7 +32,7 @@ export const appConfig: ApplicationConfig = {
     }),
 
     provideHttpClient(
-      withInterceptors([credentialsInterceptor, apiErrorInterceptor])
+      withInterceptors([credentialsInterceptor, apiErrorInterceptor, csrfInterceptor])
     ),
 
     importProvidersFrom(

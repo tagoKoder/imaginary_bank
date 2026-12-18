@@ -1,0 +1,75 @@
+<main class="profile-page p-4">
+  <div class="flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+      <h1 class="m-0">Mi perfil</h1>
+      <p class="text-600 mb-0">Actualiza tus datos y preferencias autorizadas.</p>
+    </div>
+    <a routerLink="/home" class="back-link"><i class="pi pi-arrow-left"></i> Volver a mis cuentas</a>
+  </div>
+
+  <p *ngIf="loadingSession" role="status">Comprobando sesión...</p>
+  <p *ngIf="customerId" class="text-600 text-sm">Cliente identificado: ••••{{ customerId.slice(-4) }}</p>
+  <p class="notice" role="note">
+    Por ahora el BFF no expone <code>GET /api/v1/profile</code>.
+    Los campos se presentan vacíos: NO significa que tus datos actuales estén vacíos.
+    Rellena únicamente los datos que quieras modificar. Los campos sin completar se omiten.
+  </p>
+
+  <p-card header="Modificar datos personales" styleClass="mb-4">
+    <form [formGroup]="detailsForm" (ngSubmit)="saveDetails()" novalidate>
+      <div class="grid">
+        <div class="col-12 md:col-6">
+          <label for="profileName" class="block mb-2">Nuevo nombre completo (opcional)</label>
+          <input id="profileName" pInputText type="text" class="w-full" maxlength="200"
+                 formControlName="fullName" autocomplete="name" />
+        </div>
+        <div class="col-12 md:col-6">
+          <label for="profileEmail" class="block mb-2">Nuevo correo electrónico (opcional)</label>
+          <input id="profileEmail" pInputText type="email" class="w-full" maxlength="254"
+                 formControlName="email" autocomplete="email" />
+          <small *ngIf="detailsForm.controls.email.touched && detailsForm.controls.email.invalid"
+                 class="block text-red-500 mt-1">Ingresa un correo válido.</small>
+        </div>
+        <div class="col-12 md:col-6">
+          <label for="profilePhone" class="block mb-2">Nuevo teléfono (opcional)</label>
+          <input id="profilePhone" pInputText type="tel" class="w-full" maxlength="40"
+                 formControlName="phone" autocomplete="tel" />
+        </div>
+      </div>
+      <p *ngIf="detailsError" role="alert" class="text-red-500">{{ detailsError }}</p>
+      <p *ngIf="detailsMessage" role="status" class="text-green-600">{{ detailsMessage }}</p>
+      <button pButton type="submit" icon="pi pi-save" label="Guardar cambios"
+              [disabled]="loadingSession || savingDetails || savingPreference"></button>
+    </form>
+  </p-card>
+
+  <p-card header="Preferencias de comunicación">
+    <p class="text-600 text-sm">
+      El servicio permite modificar una preferencia por solicitud. Esta pantalla no puede consultar el valor actual.
+    </p>
+    <form [formGroup]="preferenceForm" (ngSubmit)="savePreference()" novalidate>
+      <div class="grid">
+        <div class="col-12 md:col-6">
+          <label for="prefChannel" class="block mb-2">Canal</label>
+          <select id="prefChannel" class="profile-select w-full" formControlName="channel">
+            <option value="email">Correo electrónico</option>
+            <option value="sms">SMS</option>
+            <option value="push">Notificaciones push</option>
+          </select>
+        </div>
+        <div class="col-12 md:col-6">
+          <label for="prefChoice" class="block mb-2">Preferencia deseada</label>
+          <select id="prefChoice" class="profile-select w-full" formControlName="choice">
+            <option value="">Selecciona una opción</option>
+            <option value="true">Permitir comunicaciones</option>
+            <option value="false">No permitir comunicaciones</option>
+          </select>
+        </div>
+      </div>
+      <p *ngIf="preferenceError" role="alert" class="text-red-500">{{ preferenceError }}</p>
+      <p *ngIf="preferenceMessage" role="status" class="text-green-600">{{ preferenceMessage }}</p>
+      <button pButton type="submit" icon="pi pi-check" label="Guardar preferencia"
+              [disabled]="loadingSession || savingPreference || savingDetails"></button>
+    </form>
+  </p-card>
+</main>

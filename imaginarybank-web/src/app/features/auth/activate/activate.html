@@ -1,0 +1,119 @@
+
+<div class="surface-ground min-h-screen p-4">
+
+  <div class="mx-auto" style="max-width: 720px;">
+
+    <p-card header="Activación de tu cuenta bancaria">
+
+      <p class="text-600 mb-4">
+        Tu identidad ya fue autenticada.
+        Completa estos datos y acepta los términos
+        para solicitar la apertura de tu cuenta.
+      </p>
+
+      <form
+        [formGroup]="form"
+        (ngSubmit)="activate()"
+        class="flex flex-column gap-3">
+
+        <div class="flex flex-column gap-2">
+          <label for="fullName">Nombre completo</label>
+          <input
+            pInputText
+            id="fullName"
+            formControlName="fullName"
+            autocomplete="name"
+            maxlength="120">
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="tin">Identificación tributaria</label>
+          <input
+            pInputText
+            id="tin"
+            formControlName="tin"
+            maxlength="32">
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="birthDate">Fecha de nacimiento</label>
+          <input
+            pInputText
+            id="birthDate"
+            type="date"
+            formControlName="birthDate">
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="country">País (ISO de 2 letras)</label>
+          <input
+            pInputText
+            id="country"
+            formControlName="country"
+            maxlength="2"
+            placeholder="EC">
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="email">Correo electrónico</label>
+          <input
+            pInputText
+            id="email"
+            type="email"
+            formControlName="email"
+            autocomplete="email">
+        </div>
+
+        <div class="flex flex-column gap-2">
+          <label for="phone">Teléfono</label>
+          <input
+            pInputText
+            id="phone"
+            formControlName="phone"
+            autocomplete="tel">
+        </div>
+
+        <div class="flex align-items-center gap-2 mt-3">
+          <p-checkbox
+            inputId="acceptedTerms"
+            formControlName="acceptedTerms"
+            [binary]="true">
+          </p-checkbox>
+
+          <label for="acceptedTerms">
+            He leído y acepto los términos y condiciones
+            de apertura de cuenta de Imaginary Bank.
+          </label>
+        </div>
+
+        <div
+          *ngIf="errorMessage"
+          class="p-3 border-round bg-red-50 text-red-700"
+          role="alert">
+          {{ errorMessage }}
+        </div>
+
+        <div
+          *ngIf="successMessage"
+          class="p-3 border-round bg-green-50 text-green-700"
+          role="status">
+          {{ successMessage }}
+        </div>
+
+        <button
+          pButton
+          type="submit"
+          icon="pi pi-check"
+          label="Activar cuenta bancaria"
+          [loading]="busy"
+          [disabled]="busy || form.invalid"
+          class="w-full mt-3">
+        </button>
+
+      </form>
+
+    </p-card>
+
+  </div>
+
+</div>

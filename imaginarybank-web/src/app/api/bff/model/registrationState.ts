@@ -12,6 +12,7 @@
 export const RegistrationStateDto = {
     Started: 'started',
     ContactVerified: 'contact_verified',
+    KycConfirmed: 'kyc_confirmed',
     Consented: 'consented',
     Activated: 'activated',
     Rejected: 'rejected',

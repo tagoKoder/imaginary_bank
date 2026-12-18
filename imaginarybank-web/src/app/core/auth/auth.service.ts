@@ -1,17 +1,18 @@
 
 import { Injectable } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import {
-  HttpErrorResponse
-} from '@angular/common/http';
+
 import {
   firstValueFrom,
   Observable,
   of,
   throwError
 } from 'rxjs';
+
 import {
   catchError,
+  map,
   shareReplay
 } from 'rxjs/operators';
 
@@ -23,11 +24,17 @@ import {
 import { CsrfService } from '../security/csrf.service';
 import { environment } from '@environment/environment';
 
-@Injectable({ providedIn: 'root' })
+export type BankingAccessState =
+  | 'UNAUTHENTICATED'
+  | 'PENDING_ACTIVATION'
+  | 'BANKING_CUSTOMER';
+
+@Injectable({
+  providedIn: 'root'
+})
 export class AuthService {
-  private sessionOnce$?: Observable<
-    WhoamiResponseDto | null
-  >;
+
+  private sessionOnce$?: Observable<WhoamiResponseDto | null>;
 
   constructor(
     private readonly router: Router,
@@ -35,6 +42,12 @@ export class AuthService {
     private readonly csrf: CsrfService
   ) {}
 
+  /**
+   * Inicia OIDC para login normal.
+   *
+   * El registro OIDC ya utiliza la operación
+   * prepareOidcRegistration del contrato OpenAPI.
+   */
   startLogin(redirectPath = '/home'): void {
     const safeRedirect =
       redirectPath.startsWith('/') &&
@@ -52,6 +65,11 @@ export class AuthService {
     window.location.assign(url);
   }
 
+  /**
+   * Fuente compartida de sesión.
+   * 401 significa que no hay sesión autenticada.
+   * Otros errores se propagan.
+   */
   getSession(): Observable<WhoamiResponseDto | null> {
     if (!this.sessionOnce$) {
       this.sessionOnce$ =
@@ -63,6 +81,7 @@ export class AuthService {
 
             return throwError(() => err);
           }),
+
           shareReplay({
             bufferSize: 1,
             refCount: false
@@ -73,8 +92,44 @@ export class AuthService {
     return this.sessionOnce$;
   }
 
+  /**
+   * Estado de acceso derivado de los datos del BFF.
+   * No constituye una autorización del backend.
+   */
+  getBankingAccessState(): Observable<BankingAccessState> {
+    return this.getSession().pipe(
+      map(session => {
+        if (!session) {
+          return 'UNAUTHENTICATED';
+        }
+
+        if (!session.customer_id) {
+          return 'PENDING_ACTIVATION';
+        }
+
+        return 'BANKING_CUSTOMER';
+      })
+    );
+  }
+
+  hasBankingCustomer(): Observable<boolean> {
+    return this.getSession().pipe(
+      map(session => Boolean(session?.customer_id))
+    );
+  }
+
   invalidateSessionCache(): void {
     this.sessionOnce$ = undefined;
+  }
+
+  /**
+   * Reconsultar Identity a través del BFF.
+   *
+   * Usar después de vincular/activar el cliente.
+   */
+  reloadSession(): Observable<WhoamiResponseDto | null> {
+    this.invalidateSessionCache();
+    return this.getSession();
   }
 
   async refresh(): Promise<void> {

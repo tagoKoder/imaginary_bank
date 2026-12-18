@@ -1,55 +1,81 @@
+
 import { inject } from '@angular/core';
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { catchError, switchMap, throwError } from 'rxjs';
+import { HttpInterceptorFn } from '@angular/common/http';
+import { from, switchMap } from 'rxjs';
+
 import { CsrfService } from '../security/csrf.service';
 
-function parsed(url: string): URL | null {
-  try { return new URL(url, window.location.origin); } catch { return null; }
-}
+const ANONYMOUS_ONBOARDING_PATHS = new Set([
+  '/api/v1/onboarding/intents',
+  '/api/v1/onboarding/email/verify',
+  '/api/v1/onboarding/kyc/confirm'
+]);
 
-function isSameOrigin(url: string): boolean {
-  const u = parsed(url);
-  if (!u) return true;
-  return u.origin === window.location.origin;
-}
-
-function pathOf(url: string): string {
-  const u = parsed(url);
-  return u ? u.pathname : url;
-}
-
-function isApiPath(path: string): boolean {
-  return path.startsWith('/api/');
-}
-
-function isMutating(method: string): boolean {
-  return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase());
-}
+const ALWAYS_REFRESH_CSRF_PATHS = new Set([
+  '/api/v1/onboarding/identity/link',
+  '/api/v1/onboarding/activate'
+]);
 
 export const csrfInterceptor: HttpInterceptorFn = (req, next) => {
-  // Nunca adjuntar CSRF a dominios externos (S3 presigned, etc.)
-  if (!isSameOrigin(req.url)) return next(req);
+  const csrf = inject(CsrfService);
 
-  const path = pathOf(req.url);
-  if (!isApiPath(path)) return next(req);
-  if (!isMutating(req.method)) return next(req);
+  let url: URL;
 
-  // Si ya viene CSRF, no tocar.
-  if (req.headers.has('X-CSRF-Token')) return next(req);
+  try {
+    url = new URL(req.url, window.location.origin);
+  } catch {
+    return next(req);
+  }
 
-  // 1) Intentar sin CSRF
-  return next(req).pipe(
-    catchError((err: HttpErrorResponse) => {
-      // 2) Solo si el backend exige CSRF (403) reintentamos 1 vez con token
-      if (err.status !== 403) return throwError(() => err);
+  // No enviar tokens CSRF a S3 ni a orígenes externos.
+  if (url.origin !== window.location.origin) {
+    return next(req);
+  }
 
-      const csrf = inject(CsrfService);
-      return csrf.getToken().pipe(
-        switchMap(token =>
-          next(req.clone({ setHeaders: { 'X-CSRF-Token': token } }))
-        ),
-        catchError(e2 => throwError(() => e2))
-      );
+  if (!url.pathname.startsWith('/api/v1/')) {
+    return next(req);
+  }
+
+  const method = req.method.toUpperCase();
+
+  const isMutation =
+    method === 'POST' ||
+    method === 'PUT' ||
+    method === 'PATCH' ||
+    method === 'DELETE';
+
+  if (!isMutation) {
+    return next(req);
+  }
+
+  if (ANONYMOUS_ONBOARDING_PATHS.has(url.pathname)) {
+    return next(req);
+  }
+
+  const alwaysRefresh =
+    ALWAYS_REFRESH_CSRF_PATHS.has(url.pathname);
+
+  // Para las demás operaciones, respetar un token que
+  // ya haya sido obtenido explícitamente por el servicio.
+  if (
+    !alwaysRefresh &&
+    req.headers.has('X-CSRF-Token') &&
+    !!req.headers.get('X-CSRF-Token')
+  ) {
+    return next(req);
+  }
+
+  // GET /session/csrf no es una mutación, por lo que
+  // no genera recursión dentro de este interceptor.
+  return from(csrf.getToken()).pipe(
+    switchMap(token => {
+      const authorizedRequest = req.clone({
+        setHeaders: {
+          'X-CSRF-Token': token
+        }
+      });
+
+      return next(authorizedRequest);
     })
   );
 };

@@ -1,4 +1,4 @@
-	import { Component } from '@angular/core';
+import { Component } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -18,10 +18,8 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { MenuItem } from 'primeng/api';
 import { Router } from '@angular/router';
 
-import { OnboardingApi } from '../../api/bff';
+import { OnboardingApi, AuthApi  } from '../../api/bff';
 import { PresignedUploadService } from '../../core/security/presigned-upload.service';
-import { IdempotencyKeyService } from '../../core/security/idempotency.service';
-import { AuthService } from '../../core/auth/auth.service';
 import { environment } from '@environment/environment';
 
 type OccupationOption = { label: string; value: string };
@@ -48,8 +46,10 @@ type OccupationOption = { label: string; value: string };
 })
 export class Register {
   steps: MenuItem[] = [
-    { label: 'Contacto + KYC' },
-    { label: 'Activación' }
+      { label: 'Contacto + documentos' },
+      { label: 'Verificar correo' },
+      { label: 'Confirmar KYC' },
+      { label: 'Confirmado' }
   ];
   activeIndex = 0;
   busy = false;
@@ -74,17 +74,16 @@ export class Register {
   ];
 
   contactForm!: FormGroup;
-  activateForm!: FormGroup;
-
-  private activateKey: string | null = null;
+  otpForm!: FormGroup;
+  private uploadedObjects: Array<{ doc_type: 'id_front' | 'selfie'; bucket: string; key: string; etag: string; size_bytes: number; content_type: string }> = [];
+  verified = false;
 
   constructor(
     private fb: FormBuilder,
     private router: Router,
     private onboardingApi: OnboardingApi,
     private presigned: PresignedUploadService,
-    private idempotency: IdempotencyKeyService,
-    private auth: AuthService
+    private authApi: AuthApi,
   ) {
     this.contactForm = this.fb.group({
       email: ['', [Validators.required, Validators.email]],
@@ -98,12 +97,8 @@ export class Register {
       occupation_type: ['employee', [Validators.required]]
     });
 
-    this.activateForm = this.fb.group({
-      full_name: ['', [Validators.required, Validators.minLength(3)]],
-      tin: ['', [Validators.required, Validators.minLength(5)]],
-      birth_date: ['', [Validators.required]],
-      country: ['EC', [Validators.required, Validators.minLength(2), Validators.maxLength(2)]],
-      accepted: [false, [Validators.requiredTrue]]
+    this.otpForm = this.fb.group({
+      code: ['', [Validators.required, Validators.pattern(/^[0-9]{6}$/)]]
     });
   }
 
@@ -209,37 +204,29 @@ export class Register {
         this.presigned.putFile(this.idFrontUpload.upload_url, this.idFile, this.idFrontUpload.headers || []),
         this.presigned.putFile(this.selfieUpload.upload_url, this.selfieFile, this.selfieUpload.headers || [])
       ]);
-      // 4) Confirmar KYC en backend
-      await firstValueFrom(
-        this.onboardingApi.confirmOnboardingKyc({
-          confirmKycRequestDto: {
-            registration_id: this.registrationId,
-            channel: 'web',
-            objects: [
-              {
-                doc_type: 'id_front',
-                bucket: this.idFrontUpload.bucket,
-                key: this.idFrontUpload.key,
-                etag: idRes.etag,
-                size_bytes: this.idFile.size,
-                content_type: this.idFile.type
-              },
-              {
-                doc_type: 'selfie',
-                bucket: this.selfieUpload.bucket,
-                key: this.selfieUpload.key,
-                etag: selfieRes.etag,
-                size_bytes: this.selfieFile.size,
-                content_type: this.selfieFile.type
-              }
-            ]
-          }
-        })
-      );
+      // Guardar solo metadatos KYC, nunca el secreto del registro.
+      // El BFF conserva la credencial en una cookie HttpOnly.
+      this.uploadedObjects = [
+        {
+          doc_type: 'id_front',
+          bucket: this.idFrontUpload.bucket,
+          key: this.idFrontUpload.key,
+          etag: idRes.etag || '',
+          size_bytes: this.idFile.size,
+          content_type: this.idFile.type
+        },
+        {
+          doc_type: 'selfie',
+          bucket: this.selfieUpload.bucket,
+          key: this.selfieUpload.key,
+          etag: selfieRes.etag || '',
+          size_bytes: this.selfieFile.size,
+          content_type: this.selfieFile.type
+        }
+      ];
 
-      // 5) Ir a activación
+      // No confirmar KYC sin haber recibido el código por correo.
       this.activeIndex = 1;
-
     } catch (error) {
       this.errorMessage = error instanceof Error ? error.message : 'No se pudo completar la operación.';
     } finally {
@@ -247,40 +234,144 @@ export class Register {
     }
   }
 
-  async activate(): Promise<void> {
-    if (!this.registrationId) return;
 
-    this.busy = true;
-    this.errorMessage = '';
-    try {
-      const v1 = this.contactForm.value;
-      const v2 = this.activateForm.value;
+async verifyEmail(): Promise<void> {
+  if (this.otpForm.invalid || !this.registrationId) {
+    this.otpForm.markAllAsTouched();
+    return;
+  }
 
-      this.activateKey = this.activateKey ?? this.idempotency.newKey();
-      await firstValueFrom(
-        this.onboardingApi.activateOnboarding({
-          idempotencyKey: this.activateKey,
-          activateRequestDto: {
-            registration_id: this.registrationId,
-            full_name: v2.full_name,
-            tin: v2.tin,
-            birth_date: this.toDateString(v2.birth_date),
-            country: v2.country,
-            email: v1.email,
-            phone: v1.phone,
-            accepted_terms: v2.accepted
-          }
-        })
+  this.busy = true;
+  this.errorMessage = '';
+
+  try {
+    const code = String(this.otpForm.value.code ?? '').trim();
+
+    const result = await firstValueFrom(
+      this.onboardingApi.verifyOnboardingEmail({
+        verifyEmailRequestDto: {
+          registration_id: this.registrationId,
+          otp_code: code
+        }
+      })
+    );
+
+    if (!result.verified ||
+        result.registration_id !== this.registrationId) {
+      throw new Error('No se verificó el correo.');
+    }
+
+    this.verified = true;
+    this.activeIndex = 2;
+
+  } catch (error: any) {
+    this.errorMessage =
+      error?.error?.message ??
+      'No se pudo verificar el código.';
+
+  } finally {
+    this.busy = false;
+  }
+}
+
+
+async confirmUploadedKyc(): Promise<void> {
+  if (
+    this.busy ||
+    !this.verified ||
+    !this.registrationId ||
+    this.uploadedObjects.length !== 2
+  ) {
+    this.errorMessage =
+      'Debes verificar tu correo y subir los dos documentos.';
+    return;
+  }
+
+  this.busy = true;
+  this.errorMessage = '';
+
+  try {
+    const result = await firstValueFrom(
+      this.onboardingApi.confirmOnboardingKyc({
+        confirmKycRequestDto: {
+          registration_id: this.registrationId,
+          channel: 'web',
+          objects: this.uploadedObjects
+        }
+      })
+    );
+
+    if (result.registration_id !== this.registrationId) {
+      throw new Error(
+        'La respuesta KYC no corresponde al registro.'
       );
-
-      // Activado -> ir a login (Cognito)
-      this.auth.startLogin('/home');
-    } catch (error) {
-      this.errorMessage = error instanceof Error ? error.message : 'No se pudo completar la operación.';
-    } finally {
-      this.busy = false;
     }
+
+    if (result.state !== 'kyc_confirmed') {
+      throw new Error(
+        'Identity no confirmó correctamente el estado KYC.'
+      );
+    }
+
+    // KYC confirmado: iniciar automáticamente OIDC.
+    this.activeIndex = 3;
+
+    sessionStorage.setItem(
+      'ib.pending_registration_id',
+      this.registrationId
+    );
+
+    this.redirectToIdentityProvider();
+
+  } catch (error: any) {
+    this.errorMessage =
+      error?.error?.message ??
+      error?.message ??
+      'No se pudieron confirmar los documentos.';
+
+    this.busy = false;
   }
+}
+
+/**
+ * Inicia el flujo OIDC mediante el BFF.
+ * Nunca navega directamente al endpoint interno de Identity.
+ */
+
+private async redirectToIdentityProvider(): Promise<void> {
+  const response = await firstValueFrom(
+    this.authApi.prepareOidcRegistration({
+      redirect: '/home'
+    })
+  );
+
+  const authorizationUrl = response.authorization_url;
+
+  if (!authorizationUrl) {
+    throw new Error(
+      'El BFF no devolvió una URL de autorización OIDC.'
+    );
+  }
+
+  const target = new URL(authorizationUrl);
+
+  if (target.protocol !== 'https:' &&
+      !(target.protocol === 'http:' &&
+        !environment.production &&
+        target.hostname === 'auth.imaginarybank.test')) {
+    throw new Error('URL OIDC no permitida.');
+  }
+
+  if (environment.production &&
+      target.protocol !== 'https:') {
+    throw new Error('OIDC requiere HTTPS.');
+  }
+
+  window.location.assign(target.href);
+}
+
+
+
 
   private toDateString(v: any): string {
     // p-calendar puede entregar Date

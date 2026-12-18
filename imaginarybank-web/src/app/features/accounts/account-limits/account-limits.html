@@ -1,0 +1,54 @@
+<main class="account-limits p-4">
+  <div class="flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+      <h1 class="m-0">Límites de cuenta</h1>
+      <p class="text-600 mb-0">Modifica tus límites diarios, sujetos a autorización y políticas del banco.</p>
+    </div>
+    <a routerLink="/home" class="back-link"><i class="pi pi-arrow-left"></i> Volver a mis cuentas</a>
+  </div>
+
+  <p *ngIf="loading" role="status">Consultando cuenta...</p>
+  <p *ngIf="errorMessage" role="alert" class="text-red-500">{{ errorMessage }}</p>
+
+  <p-card *ngIf="account" header="Configuración de límites">
+    <p class="text-600">
+      Cuenta {{ maskAccountNumber(account.account_number) }} · {{ account.product_type }} · {{ account.currency }}
+    </p>
+    <p class="notice" role="note">
+      El contrato actual no incluye un endpoint para obtener los límites anteriores.
+      Los campos vacíos indican «no modificar», NO indican que tu límite actual sea cero.
+      Para establecer un límite de cero, escribe <strong>0</strong> explícitamente.
+    </p>
+
+    <form [formGroup]="form" (ngSubmit)="saveLimits()" novalidate>
+      <div class="grid">
+        <div class="col-12 md:col-6">
+          <label for="dailyOut" class="block mb-2">Nuevo límite diario de salida</label>
+          <input id="dailyOut" pInputText type="text" inputmode="decimal" class="w-full"
+                 formControlName="dailyOut" placeholder="Ej. 500.00" autocomplete="off" />
+          <small class="block text-600 mt-1">Decimal no negativo. Máximo seis decimales.</small>
+          <small *ngIf="form.controls.dailyOut.touched && form.controls.dailyOut.invalid"
+                 class="block text-red-500 mt-1">Formato inválido; ejemplo: 500.00</small>
+        </div>
+        <div class="col-12 md:col-6">
+          <label for="dailyIn" class="block mb-2">Nuevo límite diario de entrada</label>
+          <input id="dailyIn" pInputText type="text" inputmode="decimal" class="w-full"
+                 formControlName="dailyIn" placeholder="Ej. 1000.00" autocomplete="off" />
+          <small class="block text-600 mt-1">Dejar sin completar para mantener el valor actual.</small>
+          <small *ngIf="form.controls.dailyIn.touched && form.controls.dailyIn.invalid"
+                 class="block text-red-500 mt-1">Formato inválido; ejemplo: 1000.00</small>
+        </div>
+      </div>
+
+      <button pButton type="submit" icon="pi pi-save" label="Guardar límites"
+              [disabled]="loading || saving"></button>
+      <p *ngIf="successMessage" role="status" class="text-green-600">{{ successMessage }}</p>
+    </form>
+
+    <div *ngIf="resultDailyOut !== null && resultDailyIn !== null" class="result mt-4" role="status">
+      <strong>Valores confirmados en la última respuesta del servidor</strong>
+      <div class="mt-2">Límite diario de salida: {{ resultDailyOut }} {{ account.currency }}</div>
+      <div>Límite diario de entrada: {{ resultDailyIn }} {{ account.currency }}</div>
+    </div>
+  </p-card>
+</main>

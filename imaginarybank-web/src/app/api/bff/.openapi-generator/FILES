@@ -32,8 +32,10 @@ model/getPaymentResponse.ts
 model/kycDocType.ts
 model/kycObjectStatus.ts
 model/kycUploadStatus.ts
+model/linkRegistrationIdentityResponse.ts
 model/models.ts
 model/occupationType.ts
+model/oidcAuthorizationResponse.ts
 model/onboardingIntentRequest.ts
 model/onboardingIntentResponse.ts
 model/patchAccountLimitsHttpRequest.ts
@@ -48,6 +50,8 @@ model/refreshSessionResponse.ts
 model/registrationState.ts
 model/statementItem.ts
 model/uploadedObject.ts
+model/verifyEmailRequest.ts
+model/verifyEmailResponse.ts
 model/whoamiResponse.ts
 param.ts
 provide-api.ts

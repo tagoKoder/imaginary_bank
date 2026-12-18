@@ -18,6 +18,8 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
 // @ts-ignore
 import { ErrorResponseDto } from '../model/errorResponse';
+// @ts-ignore
+import { OidcAuthorizationResponseDto } from '../model/oidcAuthorizationResponse';
 
 // @ts-ignore
 import { BASE_PATH, COLLECTION_FORMATS }                     from '../variables';
@@ -28,6 +30,10 @@ import { BaseService } from '../api.base.service';
 export interface CompleteWebLoginRequestParams {
     code: string;
     state: string;
+}
+
+export interface PrepareOidcRegistrationRequestParams {
+    redirect?: string;
 }
 
 export interface StartWebLoginRequestParams {
@@ -115,6 +121,73 @@ export class AuthApi extends BaseService {
         let localVarPath = `/api/v1/auth/oidc/callback`;
         const { basePath, withCredentials } = this.configuration;
         return this.httpClient.request<any>('get', `${basePath}${localVarPath}`,
+            {
+                context: localVarHttpContext,
+                params: localVarQueryParameters.toHttpParams(),
+                responseType: <any>responseType_,
+                ...(withCredentials ? { withCredentials } : {}),
+                headers: localVarHeaders,
+                observe: observe,
+                ...(localVarTransferCache !== undefined ? { transferCache: localVarTransferCache } : {}),
+                reportProgress: reportProgress
+            }
+        );
+    }
+
+    /**
+     * Preparar autorización OIDC para registro
+     * El BFF solicita a Identity una autorización OIDC con state, nonce y PKCE. Devuelve una URL de autorización preparada para iniciar el registro en Keycloak.  No establece una sesión bancaria ni activa cuentas. 
+     * @endpoint get /api/v1/auth/oidc/prepare-registration
+     * @param requestParameters
+     * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+     * @param reportProgress flag to report request and response progress.
+     * @param options additional options
+     */
+    public prepareOidcRegistration(requestParameters?: PrepareOidcRegistrationRequestParams, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<OidcAuthorizationResponseDto>;
+    public prepareOidcRegistration(requestParameters?: PrepareOidcRegistrationRequestParams, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<OidcAuthorizationResponseDto>>;
+    public prepareOidcRegistration(requestParameters?: PrepareOidcRegistrationRequestParams, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<OidcAuthorizationResponseDto>>;
+    public prepareOidcRegistration(requestParameters?: PrepareOidcRegistrationRequestParams, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
+        const redirect = requestParameters?.redirect;
+
+        let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+        localVarQueryParameters = this.addToHttpParams(
+            localVarQueryParameters,
+            'redirect',
+            <any>redirect,
+            QueryParamStyle.Form,
+            true,
+        );
+
+
+        let localVarHeaders = this.defaultHeaders;
+
+        const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
+            'application/json'
+        ]);
+        if (localVarHttpHeaderAcceptSelected !== undefined) {
+            localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+        }
+
+        const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+
+        const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+
+        let responseType_: 'text' | 'json' | 'blob' = 'json';
+        if (localVarHttpHeaderAcceptSelected) {
+            if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+                responseType_ = 'text';
+            } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+                responseType_ = 'json';
+            } else {
+                responseType_ = 'blob';
+            }
+        }
+
+        let localVarPath = `/api/v1/auth/oidc/prepare-registration`;
+        const { basePath, withCredentials } = this.configuration;
+        return this.httpClient.request<OidcAuthorizationResponseDto>('get', `${basePath}${localVarPath}`,
             {
                 context: localVarHttpContext,
                 params: localVarQueryParameters.toHttpParams(),

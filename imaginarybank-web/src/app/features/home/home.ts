@@ -1,336 +1,308 @@
-import { Component } from '@angular/core';
-import { CommonModule, AsyncPipe } from '@angular/common';
+import { AsyncPipe, CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { catchError, firstValueFrom, of, shareReplay, tap } from 'rxjs';
+import { Router } from '@angular/router';
+import { BehaviorSubject, catchError, firstValueFrom, Observable, of, shareReplay, switchMap, tap } from 'rxjs';
 
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
 import { TableModule } from 'primeng/table';
 import { CarouselModule } from 'primeng/carousel';
-import { DialogModule } from 'primeng/dialog';
-import { InputTextModule } from 'primeng/inputtext';
-import { InputNumberModule } from 'primeng/inputnumber';
-import { DividerModule } from 'primeng/divider';
 import { TagModule } from 'primeng/tag';
 import { ToastModule } from 'primeng/toast';
-import { AccordionModule } from 'primeng/accordion';
 import { SkeletonModule } from 'primeng/skeleton';
 import { MessageService } from 'primeng/api';
 
 import { AuthService } from '../../core/auth/auth.service';
-import {
-  AccountsApi,
-  AccountsOverviewResponseDto,
-  AccountItemDto,
-  PaymentsApi,
-  SessionApi,
-  CreatePaymentRequestDto,
-  CreatePaymentResponseDto
-} from '../../api/bff';
+import { AccountsApi, AccountsOverviewResponseDto, AccountItemDto, StatementItemDto } from '../../api/bff';
+import { RegistrationLinkService } from '../../core/auth/registration-link.service';
+import { RouterLink } from '@angular/router';
 
 type RecentTx = {
-  when: Date;
-  memo?: string | null;
-  journalId?: string;
-  paymentId?: string;
-  type: 'transfer' | 'credit' | 'debit';
-  amount: number | null;
+  journalId: string;
+  bookedAt: string;
+  direction: 'credit' | 'debit';
+  kind: string;
+  amount: string;
   currency: string;
-  status: 'posted' | 'pending';
+  memo: string | null;
+  counterparty: string | null;
 };
 
 @Component({
   standalone: true,
   selector: 'app-home-page',
   imports: [
-    CommonModule,
-    AsyncPipe,
-    FormsModule,
-    CardModule,
-    ButtonModule,
-    TableModule,
-    CarouselModule,
-    DialogModule,
-    InputTextModule,
-    InputNumberModule,
-    DividerModule,
-    TagModule,
-    ToastModule,
-    AccordionModule,
-    SkeletonModule
+    CommonModule, AsyncPipe, FormsModule, CardModule, ButtonModule,
+    TableModule, CarouselModule, TagModule, ToastModule, SkeletonModule, RouterLink
   ],
-  providers: [MessageService],
   templateUrl: './home.html',
   styleUrls: ['./home.scss']
 })
-export class Home {
-  session$;
-  accounts$;
+export class Home implements OnInit, OnDestroy {
+  readonly session$: ReturnType<AuthService['getSession']>;
+  readonly accounts$: Observable<AccountsOverviewResponseDto>;
+
+  private readonly refreshAccountsSubject = new BehaviorSubject<void>(undefined);
+  private statementRequestId = 0;
+  private destroyed = false;
 
   accountsCache: AccountItemDto[] = [];
-
   selectedAccountId: string | null = null;
-  private carouselIndex = 0;
-
-  transferOpen = false;
-  transferFromId: string | null = null;
-  transferToId: string | null = null;
-  transferAmount: number | null = null;
-  transferMemo = '';
-
-  submittingTransfer = false;
-
+  carouselIndex = 0;
+  loadingStatement = false;
+  statementError = '';
   recentTx: RecentTx[] = [];
 
-  statementDaysBack = 30;
-  includeCounterparty = true;
-
   constructor(
-    private auth: AuthService,
-    private accountsApi: AccountsApi,
-    private sessionApi: SessionApi,
-    private paymentsApi: PaymentsApi,
-    private msg: MessageService
+    private readonly auth: AuthService,
+    private readonly accountsApi: AccountsApi,
+    private readonly router: Router,
+    private readonly messages: MessageService,
+    private readonly registrationLink: RegistrationLinkService,
   ) {
-    this.session$ = this.auth.getSession();
 
-    this.accounts$ = this.accountsApi.getAccountsOverview().pipe(
-      tap(res => {
-        this.accountsCache = res.accounts || [];
+  this.session$ = this.auth.getSession();
 
-        if (!this.selectedAccountId && this.accountsCache.length > 0) {
-          const first = this.accountsCache[0];
-          this.selectedAccountId = first.id;
-          this.transferFromId = first.id;
-          this.transferToId = this.accountsCache.length > 1 ? this.accountsCache[1].id : first.id;
+  this.accounts$ = this.session$.pipe(
+    switchMap(session => {
+      // Una identidad OIDC puede existir sin tener cliente bancario.
+      // No consultar Accounts mientras no exista customer_id.
+      if (!session?.customer_id) {
+        this.accountsCache = [];
+        this.selectedAccountId = null;
+        this.recentTx = [];
+        this.carouselIndex = 0;
 
-          void this.loadStatement(first.id); // ✅ statement
-        }
-      }),
-      shareReplay({ bufferSize: 1, refCount: true }),
-      catchError(() => {
-        this.toastError('Error', 'No se pudieron cargar las cuentas.');
-        return of({ accounts: [] } as AccountsOverviewResponseDto);
-      })
-    );
+        return of({
+          accounts: []
+        } as AccountsOverviewResponseDto);
+      }
+
+      return this.refreshAccountsSubject.pipe(
+        switchMap(() =>
+          this.accountsApi.getAccountsOverview().pipe(
+            catchError(() => {
+              this.messages.add({
+                severity: 'error',
+                summary: 'Cuentas',
+                detail: 'No se pudieron cargar las cuentas.'
+              });
+
+              return of({
+                accounts: []
+              } as AccountsOverviewResponseDto);
+            })
+          )
+        )
+      );
+    }),
+
+    tap(response => {
+      const previousSelected = this.selectedAccountId;
+
+      this.accountsCache = response.accounts ?? [];
+
+      const selectedStillExists = this.accountsCache.some(
+        account => account.id === previousSelected
+      );
+
+      const selected = selectedStillExists
+        ? previousSelected
+        : (this.accountsCache[0]?.id ?? null);
+
+      this.selectedAccountId = selected;
+
+      this.carouselIndex = Math.max(
+        0,
+        this.accountsCache.findIndex(
+          account => account.id === selected
+        )
+      );
+
+      if (selected && selected !== previousSelected) {
+        void this.loadRecentStatement(selected);
+      } else if (!selected) {
+        ++this.statementRequestId;
+        this.recentTx = [];
+      }
+    }),
+
+    shareReplay({
+      bufferSize: 1,
+      refCount: true
+    })
+  );
+
+  }
+
+
+async ngOnInit(): Promise<void> {
+  const session = await firstValueFrom(
+    this.auth.getSession()
+  );
+
+  if (!session || session.customer_id) {
+    return;
+  }
+
+  try {
+    await this.registrationLink.linkCurrentRegistration();
+
+    // La vinculación no crea customer_id todavía.
+    // Ahora corresponde completar la activación bancaria.
+    this.messages.add({
+      severity: 'success',
+      summary: 'Identidad vinculada',
+      detail:
+        'Tu registro fue asociado con tu identidad. ' +
+        'Ya puedes continuar con la activación bancaria.'
+    });
+
+  } catch {
+    this.messages.add({
+      severity: 'warn',
+      summary: 'Activación pendiente',
+      detail:
+        'No se pudo vincular automáticamente el registro. ' +
+        'Comprueba que el registro siga vigente.'
+    });
+  }
+}
+
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    ++this.statementRequestId;
   }
 
   async logout(): Promise<void> {
-    await this.auth.logout();
-  }
-
-  onCarouselPage(e: any) {
-    this.carouselIndex = e?.page ?? 0;
-    const a = this.accountsCache?.[this.carouselIndex];
-    if (!a) return;
-
-    this.selectedAccountId = a.id;
-    if (!this.transferOpen) this.transferFromId = a.id;
-
-    void this.loadStatement(a.id); // ✅ recarga statement al cambiar cuenta
-  }
-
-  onSelectAccountChange() {
-    const idx = this.accountsCache.findIndex(a => a.id === this.selectedAccountId);
-    if (idx < 0) return;
-
-    this.carouselIndex = idx;
-    this.transferFromId = this.selectedAccountId;
-
-    if (this.transferToId === this.transferFromId) {
-      const alt = this.accountsCache.find(a => a.id !== this.transferFromId);
-      this.transferToId = alt ? alt.id : this.transferFromId;
-    }
-
-    void this.loadStatement(this.selectedAccountId!); // ✅
-  }
-
-  prevAccount() {
-    const accounts = this.accountsCache;
-    if (!accounts?.length) return;
-
-    this.carouselIndex = (this.carouselIndex - 1 + accounts.length) % accounts.length;
-    this.selectedAccountId = accounts[this.carouselIndex].id;
-    this.transferFromId = this.selectedAccountId;
-
-    void this.loadStatement(this.selectedAccountId); // ✅
-  }
-
-  nextAccount() {
-    const accounts = this.accountsCache;
-    if (!accounts?.length) return;
-
-    this.carouselIndex = (this.carouselIndex + 1) % accounts.length;
-    this.selectedAccountId = accounts[this.carouselIndex].id;
-    this.transferFromId = this.selectedAccountId;
-
-    void this.loadStatement(this.selectedAccountId); // ✅
-  }
-
-  openTransfer() {
-    if (this.accountsCache.length > 0) {
-      if (!this.transferFromId) this.transferFromId = this.accountsCache[0].id;
-      if (!this.transferToId) {
-        this.transferToId = this.accountsCache.length > 1 ? this.accountsCache[1].id : this.accountsCache[0].id;
-      }
-    }
-    this.transferAmount = null;
-    this.transferMemo = '';
-    this.transferOpen = true;
-  }
-
-  canSubmitTransfer(): boolean {
-    if (!this.transferFromId || !this.transferToId) return false;
-    if (this.transferFromId === this.transferToId) return false;
-    if (!this.transferAmount || this.transferAmount <= 0) return false;
-
-    const from = this.accountsCache.find(a => a.id === this.transferFromId);
-    const to = this.accountsCache.find(a => a.id === this.transferToId);
-    if (!from || !to) return false;
-
-    if ((from.currency || '').toUpperCase() !== (to.currency || '').toUpperCase()) return false;
-
-    const available = this.toNumber(from.balances?.available);
-    if (available < Number(this.transferAmount)) return false;
-
-    return true;
-  }
-
-  private async getCsrf(): Promise<string> {
-    const r = await firstValueFrom(this.sessionApi.getWebCsrfToken());
-    return r.csrf_token;
-  }
-
-  private newIdempotencyKey(): string {
-    return (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`).toString();
-  }
-
-  async submitTransfer(): Promise<void> {
-    if (this.submittingTransfer) return;
-    if (!this.canSubmitTransfer()) return;
-
-    const from = this.accountsCache.find(a => a.id === this.transferFromId);
-    const to = this.accountsCache.find(a => a.id === this.transferToId);
-    if (!from || !to) return;
-
-    this.submittingTransfer = true;
-
-    const csrf = await this.getCsrf();
-    const idem = this.newIdempotencyKey();
-
-    const payload: CreatePaymentRequestDto = {
-      source_account: this.transferFromId!,
-      destination_account: this.transferToId!,
-      currency: (from.currency || 'USD').toUpperCase(),
-      amount: Number(this.transferAmount).toFixed(2),
-      memo: this.transferMemo || null
-    };
-
     try {
-      const res: CreatePaymentResponseDto = await firstValueFrom(
-        this.paymentsApi.executePayment({
-          idempotencyKey: idem,
-          xCSRFToken: csrf,
-          createPaymentRequestDto: payload
-        })
-      );
-
-      // ✅ refresca statement para ver el movimiento real
-      await this.loadStatement(this.transferFromId!);
-
-      this.toastSuccess('Transferencia enviada', `Payment ID: ${this.maskId(res.payment_id)}`);
-      this.transferOpen = false;
-    } catch (e: any) {
-      this.toastError('Error', 'No se pudo enviar la transferencia. Revisa logs del BFF/microservicios.');
-    } finally {
-      this.submittingTransfer = false;
+      await this.auth.logout();
+    } catch {
+      this.messages.add({ severity: 'error', summary: 'Sesión', detail: 'No se pudo cerrar la sesión de forma segura.' });
     }
   }
 
-  // ✅ NUEVO: usa /accounts/{id}/statement con from/to/include_counterparty
-  async loadStatement(accountId: string): Promise<void> {
+  refreshDashboard(): void {
+    this.refreshAccountsSubject.next();
+    if (this.selectedAccountId) void this.loadRecentStatement(this.selectedAccountId);
+  }
+
+  onCarouselPage(event: { page?: number }): void {
+    const index = event?.page ?? 0;
+    const account = this.accountsCache[index];
+    if (!account || account.id === this.selectedAccountId) return;
+    this.carouselIndex = index;
+    this.selectAccount(account.id);
+  }
+
+  onSelectAccountChange(): void {
+    const selected = this.selectedAccountId;
+    const index = this.accountsCache.findIndex(a => a.id === selected);
+    if (index === -1 || !selected) return;
+    this.carouselIndex = index;
+    void this.loadRecentStatement(selected);
+  }
+
+  prevAccount(): void {
+    this.changeAccountBy(-1);
+  }
+
+  nextAccount(): void {
+    this.changeAccountBy(1);
+  }
+
+  private changeAccountBy(delta: number): void {
+    if (!this.accountsCache.length) return;
+    this.carouselIndex = (this.carouselIndex + delta + this.accountsCache.length) % this.accountsCache.length;
+    this.selectAccount(this.accountsCache[this.carouselIndex].id);
+  }
+
+  private selectAccount(id: string): void {
+    this.selectedAccountId = id;
+    void this.loadRecentStatement(id);
+  }
+
+  openTransfer(): void {
+    void this.router.navigate(['/transfer'], {
+      queryParams: this.selectedAccountId ? { from: this.selectedAccountId } : {}
+    });
+  }
+
+  openProfile(): void {
+    void this.router.navigate(['/profile']);
+  }
+
+  openAccountLimits(): void {
+    if (!this.selectedAccountId) return;
+    void this.router.navigate(['/accounts', this.selectedAccountId, 'limits']);
+  }
+
+  openStatement(): void {
+    if (!this.selectedAccountId) return;
+    void this.router.navigate(['/accounts', this.selectedAccountId, 'statement']);
+  }
+
+  private async loadRecentStatement(accountId: string): Promise<void> {
+    const requestId = ++this.statementRequestId;
+    this.loadingStatement = true;
+    this.statementError = '';
     try {
       const to = new Date();
-      const from = new Date(Date.now() - this.statementDaysBack * 24 * 60 * 60 * 1000);
-
-      const res = await firstValueFrom(
-        this.accountsApi.getAccountStatement({
-          id: accountId,
-          from: from.toISOString(), // RFC3339
-          to: to.toISOString(),     // RFC3339
-          page: 1,
-          size: 20,
-          includeCounterparty: this.includeCounterparty
-        })
-      );
-
-      this.recentTx = (res.items || []).map(it => {
-        const dir = String((it as any).direction || '').toLowerCase(); // debit|credit
-        const kind = String((it as any).kind || '').toLowerCase();     // transfer|...
-        const cur = ((it as any).currency || this.accountsCache.find(a => a.id === accountId)?.currency || 'USD').toUpperCase();
-
-        const amt = this.toNumber((it as any).amount);
-        const signedAmount = dir === 'debit' ? -amt : amt;
-
-        const cp = (it as any).counterparty;
-        const memo =
-          (it as any).memo ??
-          (cp?.display_name ? `${cp.display_name}${cp?.account_number ? ' · ' + cp.account_number : ''}` : null);
-
-        return {
-          when: new Date((it as any).booked_at),
-          journalId: (it as any).journal_id,
-          memo,
-          type: kind === 'transfer' ? 'transfer' : (dir === 'credit' ? 'credit' : 'debit'),
-          amount: Number.isFinite(signedAmount) ? signedAmount : null,
-          currency: cur,
-          status: 'posted'
-        } as RecentTx;
-      });
+      const from = new Date(to);
+      from.setDate(from.getDate() - 30);
+      const response = await firstValueFrom(this.accountsApi.getAccountStatement({
+        id: accountId,
+        from: from.toISOString(),
+        to: to.toISOString(),
+        page: 1,
+        size: 8,
+        includeCounterparty: true
+      }));
+      if (this.destroyed || requestId !== this.statementRequestId || this.selectedAccountId !== accountId) return;
+      this.recentTx = (response.items ?? []).map(item => this.toRecentTransaction(item));
     } catch {
-      this.toastError('Error', 'No se pudieron cargar los movimientos (statement).');
+      if (this.destroyed || requestId !== this.statementRequestId) return;
+      this.recentTx = [];
+      this.statementError = 'No se pudieron cargar los movimientos recientes.';
+    } finally {
+      if (!this.destroyed && requestId === this.statementRequestId) this.loadingStatement = false;
     }
   }
 
-  scrollToMovements() {
-    document.getElementById('movements')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  private toRecentTransaction(item: StatementItemDto): RecentTx {
+    return {
+      journalId: item.journal_id,
+      bookedAt: item.booked_at,
+      direction: item.direction === 'credit' ? 'credit' : 'debit',
+      kind: item.kind,
+      amount: item.amount,
+      currency: item.currency,
+      memo: item.memo ?? null,
+      counterparty: item.counterparty?.display_name ?? null
+    };
   }
 
-  getSelectedAccount(): AccountItemDto | null {
-    if (!this.accountsCache?.length || !this.selectedAccountId) return null;
-    return this.accountsCache.find(a => a.id === this.selectedAccountId) || null;
+  maskAccountNumber(accountNumber?: string | null): string {
+    if (!accountNumber) return 'No disponible';
+    return `••••${accountNumber.slice(-4)}`;
   }
 
-  private toNumber(v: any): number {
-    if (v === null || v === undefined) return 0;
-    const n = Number(String(v).replace(',', '.'));
-    return Number.isFinite(n) ? n : 0;
+  maskId(value?: string | null): string {
+    if (!value) return '-';
+    return value.length <= 10 ? value : `${value.slice(0, 6)}…${value.slice(-4)}`;
   }
 
-  formatMoney(amount: any, currency: string): string {
-    const n = this.toNumber(amount);
-    const cur = (currency || 'USD').toUpperCase();
+  // Solo para presentación: los valores siguen siendo strings exactos en los DTO y peticiones.
+  formatMoney(value: string | null | undefined, currency: string): string {
+    if (value === null || value === undefined) return '—';
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return `${value} ${currency}`;
     try {
-      return new Intl.NumberFormat('es-EC', { style: 'currency', currency: cur }).format(n);
+      return new Intl.NumberFormat('es-EC', { style: 'currency', currency: currency || 'USD' }).format(parsed);
     } catch {
-      return `${n.toFixed(2)} ${cur}`;
+      return `${value} ${currency}`;
     }
-  }
-
-  maskId(v: any): string {
-    const s = String(v ?? '');
-    if (!s) return '-';
-    if (s.length <= 10) return s;
-    return `${s.slice(0, 6)}…${s.slice(-4)}`;
-  }
-
-  toastSuccess(summary: string, detail: string) {
-    this.msg.add({ severity: 'success', summary, detail });
-  }
-  toastInfo(summary: string, detail: string) {
-    this.msg.add({ severity: 'info', summary, detail });
-  }
-  toastError(summary: string, detail: string) {
-    this.msg.add({ severity: 'error', summary, detail });
   }
 }

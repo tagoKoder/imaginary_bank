@@ -1,0 +1,8 @@
+.statement { max-width: 1200px; margin: 0 auto; }
+.statement-input {
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  padding: .7rem;
+  background: var(--surface-card);
+  color: var(--text-color);
+}

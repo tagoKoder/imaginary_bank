@@ -1,0 +1,72 @@
+<div class="statement p-4">
+  <div class="flex justify-content-between align-items-center gap-2 flex-wrap mb-4">
+    <div>
+      <h1 class="m-0">Estado de cuenta</h1>
+      <div class="text-600 mt-2" *ngIf="account">
+        {{ account.product_type }} · {{ maskAccountNumber(account.account_number) }} · {{ account.currency }}
+      </div>
+    </div>
+    <button pButton type="button" label="Regresar" icon="pi pi-arrow-left" class="p-button-outlined" (click)="goBack()"></button>
+  </div>
+
+  <p-card header="Filtros" styleClass="mb-3">
+    <div class="grid align-items-end">
+      <div class="col-12 md:col-4">
+        <label for="fromDate" class="block mb-2">Desde</label>
+        <input id="fromDate" type="date" class="statement-input w-full" [(ngModel)]="fromDate" />
+      </div>
+      <div class="col-12 md:col-4">
+        <label for="toDate" class="block mb-2">Hasta</label>
+        <input id="toDate" type="date" class="statement-input w-full" [(ngModel)]="toDate" />
+      </div>
+      <div class="col-12 md:col-4">
+        <label class="flex align-items-center gap-2 mb-3">
+          <input type="checkbox" [(ngModel)]="includeCounterparty" /> Mostrar contraparte
+        </label>
+        <button pButton type="button" class="w-full" label="Consultar" icon="pi pi-search"
+                [disabled]="loading || !account" (click)="applyFilters()"></button>
+      </div>
+    </div>
+  </p-card>
+
+  <p-card header="Movimientos">
+    <p class="text-600 text-sm">El listado incluye débitos y créditos contabilizados. No representa el estado de un pago en proceso.</p>
+    <p *ngIf="loading" role="status">Cargando movimientos...</p>
+    <p *ngIf="errorMessage" role="alert" class="text-red-500">{{ errorMessage }}</p>
+    <p-table *ngIf="!loading" [value]="items" responsiveLayout="scroll">
+      <ng-template pTemplate="header">
+        <tr><th>Fecha</th><th>Movimiento</th><th>Contraparte</th><th>Tipo</th><th class="text-right">Importe</th></tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-item>
+        <tr>
+          <td>{{ item.booked_at | date:'medium' }}</td>
+          <td>
+            <div>{{ item.memo || item.kind }}</div>
+            <small class="text-600">Journal: {{ item.journal_id }}</small>
+          </td>
+          <td>
+            <ng-container *ngIf="item.counterparty as cp; else noCounterparty">
+              {{ cp.display_name }}<small class="block text-600">{{ maskAccountNumber(cp.account_number) }}</small>
+            </ng-container>
+            <ng-template #noCounterparty>—</ng-template>
+          </td>
+          <td><p-tag [value]="item.direction === 'credit' ? 'Abono' : 'Cargo'"
+                     [severity]="item.direction === 'credit' ? 'success' : 'warn'"></p-tag></td>
+          <td class="text-right" [class.text-red-500]="item.direction === 'debit'">
+            {{ item.direction === 'debit' ? '−' : '+' }}{{ formatMoney(item.amount, item.currency) }}
+          </td>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="emptymessage">
+        <tr><td colspan="5">No hay movimientos en el periodo seleccionado.</td></tr>
+      </ng-template>
+    </p-table>
+    <div class="flex align-items-center justify-content-between gap-2 mt-3">
+      <button pButton type="button" class="p-button-outlined" label="Anterior" icon="pi pi-angle-left"
+              [disabled]="loading || page <= 1" (click)="previousPage()"></button>
+      <div class="text-600 text-sm">Página {{ page }} <span *ngIf="total !== null">· {{ total }} movimientos</span></div>
+      <button pButton type="button" label="Siguiente" icon="pi pi-angle-right" iconPos="right"
+              [disabled]="loading || !hasNextPage" (click)="nextPage()"></button>
+    </div>
+  </p-card>
+</div>
