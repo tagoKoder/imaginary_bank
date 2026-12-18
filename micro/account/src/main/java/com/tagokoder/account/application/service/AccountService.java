@@ -103,17 +103,17 @@ public class AccountService implements
         }
 
         String raw = c.accountNumber().trim();
-        if (!raw.matches("^\\d{1,12}$")) {
-            throw new IllegalArgumentException("accountNumber must be numeric up to 12 digits");
+        if (!raw.matches("^[0-9]{12}$") || c.includeInactive()) {
+            throw new IllegalArgumentException("Invalid recipient lookup");
         }
 
         long n = Long.parseLong(raw);
 
         var acc = accountRepo.findByAccountNumber(n)
-                .orElseThrow(() -> new IllegalArgumentException("account not found"));
+                .orElseThrow(GetAccountByNumberUseCase.RecipientUnavailableException::new);
 
-        if (!c.includeInactive() && !"active".equalsIgnoreCase(acc.getStatus())) {
-            throw new IllegalArgumentException("account is inactive");
+        if (!"active".equalsIgnoreCase(acc.getStatus())) {
+            throw new GetAccountByNumberUseCase.RecipientUnavailableException();
         }
 
         String displayName = customerRepo.findFullNamesByIds(java.util.List.of(acc.getCustomerId()))
@@ -121,15 +121,25 @@ public class AccountService implements
 
         var view = new GetAccountByNumberUseCase.AccountLookupView(
                 acc.getId(),
-                acc.getCustomerId(),
                 AccountNumberFmt.fmt12(acc.getAccountNumber()),
-                displayName,
+                maskRecipientName(displayName),
                 safe(acc.getCurrency()),
                 safe(acc.getStatus()),
                 safe(acc.getProductType())
         );
 
         return new GetAccountByNumberUseCase.Result(view);
+    }
+
+    private static String maskRecipientName(String name) {
+        if (name == null || name.isBlank()) return "";
+        String[] words = name.strip().split("\\s+");
+        StringBuilder masked = new StringBuilder();
+        for (String word : words) {
+            if (masked.length() > 0) masked.append(' ');
+            masked.appendCodePoint(word.codePointAt(0)).append(".");
+        }
+        return masked.toString();
     }
 
     @Override

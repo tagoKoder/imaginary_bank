@@ -1,3 +1,4 @@
+
 package com.tagokoder.account.infra.config;
 
 import java.util.List;
@@ -11,22 +12,25 @@ import io.grpc.ServerInterceptor;
 import net.devh.boot.grpc.server.interceptor.GlobalServerInterceptorConfigurer;
 
 @Configuration
-public class GrpcInterceptorsConfig implements GlobalServerInterceptorConfigurer {
+public class GrpcInterceptorsConfig
+        implements GlobalServerInterceptorConfigurer {
 
-  private final CorrelationServerInterceptor corr;
-  private final ServerInterceptor authz;
+    private final CorrelationServerInterceptor correlation;
+    private final ServerInterceptor authz;
 
-  public GrpcInterceptorsConfig(
-      CorrelationServerInterceptor corr,
-      @Qualifier("authzInterceptor") ServerInterceptor authz) {
-    this.corr = corr;
-    this.authz = authz;
-  }
+    public GrpcInterceptorsConfig(
+            CorrelationServerInterceptor correlation,
+            @Qualifier("authzInterceptor") ServerInterceptor authz) {
 
-  @Override
-  public void configureServerInterceptors(List<ServerInterceptor> interceptors) {
-    // Orden recomendado: correlation -> authz
-    interceptors.add(corr);
-    interceptors.add(authz);
-  }
+        this.correlation = correlation;
+        this.authz = authz;
+    }
+
+    @Override
+    public void configureServerInterceptors(
+            List<ServerInterceptor> interceptors) {
+
+        interceptors.add(correlation);
+        interceptors.add(authz);
+    }
 }

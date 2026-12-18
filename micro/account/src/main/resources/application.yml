@@ -11,7 +11,7 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${COGNITO_ISSUER_URI:}
+          issuer-uri: ${OIDC_ISSUER:${COGNITO_ISSUER_URI:}}
 
   # ---------------------------
   # Datasource (Postgres)
@@ -83,15 +83,16 @@ app:
     endpoint: ${AWS_ENDPOINT_OVERRIDE:}
 
   security:
-    issuer-uri: ${COGNITO_ISSUER_URI:}
-    audience: ${COGNITO_AUDIENCE:}
+    issuer-uri: ${OIDC_ISSUER:${COGNITO_ISSUER_URI:}}
+    audience: ${OIDC_AUDIENCE:${COGNITO_AUDIENCE:}}
     hashSalt: ${SECURITY_HASH_SALT:change-me}
     channel: ${SECURITY_CHANNEL:web}
     service-token:
-      url: ${COGNITO_TOKEN_URL}
-      client-id: ${COGNITO_CLIENT_ID}
-      client-secret: ${COGNITO_CLIENT_SECRET}
-      scope: ${COGNITO_SERVICE_SCOPE}
+      url: ${OIDC_SERVICE_TOKEN_URL:}
+      client-id: ${OIDC_SERVICE_CLIENT_ID:}
+      client-secret: ${OIDC_SERVICE_CLIENT_SECRET:}
+      scope: ${OIDC_SERVICE_SCOPE:}
+
 
 clients:
   ledger-target: "${LEDGER_GRPC_TARGET:ledger:9093}"

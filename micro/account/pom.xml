@@ -26,7 +26,7 @@
     <protobuf.version>3.25.3</protobuf.version>
     <grpc.version>1.66.0</grpc.version>
 
-    <bank-contracts.version>0.3.0</bank-contracts.version>
+    <bank-contracts.version>0.8.0</bank-contracts.version>
   </properties>
   <repositories>
       <repository>

@@ -1,36 +1,57 @@
+
 # syntax=docker/dockerfile:1
 
 ########################################
-# Build stage (con Maven incluido)
+# Build stage (Maven + Java 25)
 ########################################
 FROM maven:3.9-eclipse-temurin-25 AS build
+
 WORKDIR /workspace
 
-# cache-friendly
+# Copiar primero pom.xml para aprovechar cache
 COPY pom.xml .
-RUN mvn -q -DskipTests dependency:go-offline
 
+# Descargar dependencias usando GitHub Packages
+RUN --mount=type=cache,target=/root/.m2/repository \
+    --mount=type=secret,id=maven_settings,target=/run/secrets/maven_settings,required=true \
+    --mount=type=secret,id=github_packages_token,env=GITHUB_PACKAGES_TOKEN,required=true \
+    mvn -s /run/secrets/maven_settings \
+        -B -DskipTests dependency:go-offline
+
+# Copiar codigo fuente
 COPY src ./src
-# Desactiva plugins que dependan de PowerShell o SO si aplica
-RUN mvn -q -DskipTests -DskipProtos=true package
+
+# Compilar la aplicacion
+RUN --mount=type=cache,target=/root/.m2/repository \
+    --mount=type=secret,id=maven_settings,target=/run/secrets/maven_settings,required=true \
+    --mount=type=secret,id=github_packages_token,env=GITHUB_PACKAGES_TOKEN,required=true \
+    mvn -s /run/secrets/maven_settings \
+        -B -DskipTests -DskipProtos=true package
 
 ########################################
 # Runtime stage
 ########################################
 FROM eclipse-temurin:25-jre
+
 WORKDIR /app
 
-# root por defecto
+# gRPC health probe
 ADD https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.28/grpc_health_probe-linux-amd64 /usr/local/bin/grpc_health_probe
+
 RUN chmod +x /usr/local/bin/grpc_health_probe
 
-# Crea usuario NO root con home real
+# Usuario sin privilegios
 RUN useradd -m -d /home/appuser -u 10001 appuser
+
 ENV HOME=/home/appuser
+
 USER 10001
 
+# Copiar JAR generado
 COPY --from=build /workspace/target/*.jar /app/app.jar
 
 EXPOSE 9092
+
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -Djava.security.egd=file:/dev/./urandom"
-ENTRYPOINT ["java","-jar","/app/app.jar"]
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

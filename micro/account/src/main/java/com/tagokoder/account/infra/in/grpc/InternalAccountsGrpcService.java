@@ -9,6 +9,8 @@ import static com.tagokoder.account.infra.in.grpc.validation.InternalAccountsGrp
 import static com.tagokoder.account.infra.in.grpc.validation.InternalAccountsGrpcValidators.toValidateCommand;
 
 import com.google.protobuf.StringValue;
+import com.tagokoder.account.application.service.PaymentTransferStore;
+import com.tagokoder.account.infra.security.context.AuthCtx;
 import com.tagokoder.account.domain.port.in.BatchGetAccountSummariesUseCase;
 import com.tagokoder.account.domain.port.in.OpenAccountWithOpeningBonusUseCase;
 import com.tagokoder.account.domain.port.in.ReleaseHoldUseCase;
@@ -32,6 +34,16 @@ import bank.accounts.v1.ValidateAccountsAndLimitsResponse;
 import io.grpc.stub.StreamObserver;
 import net.devh.boot.grpc.server.service.GrpcService;
 
+import java.util.UUID;
+import java.util.NoSuchElementException;
+
+import com.tagokoder.account.domain.port.in.ResolveAccountOwnershipUseCase;
+
+import bank.accounts.v1.ResolveAccountOwnershipRequest;
+import bank.accounts.v1.ResolveAccountOwnershipResponse;
+
+import io.grpc.Status;
+
 @GrpcService
 public class InternalAccountsGrpcService extends InternalAccountsServiceGrpc.InternalAccountsServiceImplBase {
 
@@ -40,19 +52,24 @@ public class InternalAccountsGrpcService extends InternalAccountsServiceGrpc.Int
     private final ReleaseHoldUseCase releaseUC;
     private final BatchGetAccountSummariesUseCase batchSummariesUC;
     private final OpenAccountWithOpeningBonusUseCase openWithBonusUC;
+    private final ResolveAccountOwnershipUseCase resolveOwnershipUC;
+    private final PaymentTransferStore transferStore;
 
     public InternalAccountsGrpcService(
             ValidateAccountsAndLimitsUseCase validateUC,
             ReserveHoldUseCase reserveUC,
             ReleaseHoldUseCase releaseUC,
             BatchGetAccountSummariesUseCase batchSummariesUC,
-            OpenAccountWithOpeningBonusUseCase openWithBonusUC
+            OpenAccountWithOpeningBonusUseCase openWithBonusUC,
+            ResolveAccountOwnershipUseCase resolveOwnershipUC, PaymentTransferStore transferStore
     ) {
         this.validateUC = validateUC;
         this.reserveUC = reserveUC;
         this.releaseUC = releaseUC;
         this.batchSummariesUC = batchSummariesUC;
         this.openWithBonusUC =openWithBonusUC;
+        this.resolveOwnershipUC = resolveOwnershipUC;
+        this.transferStore = transferStore;
     }
 
     @Override
@@ -90,27 +107,24 @@ public class InternalAccountsGrpcService extends InternalAccountsServiceGrpc.Int
 
         @Override
         public void reserveHold(ReserveHoldRequest request, StreamObserver<ReserveHoldResponse> responseObserver) {
+        if (!Boolean.TRUE.equals(AuthCtx.LEDGER_TRANSFER_RESERVE.get())) {
+            responseObserver.onError(Status.PERMISSION_DENIED.withDescription("Trusted Ledger reservation required").asRuntimeException());
+            return;
+        }
         var in = toReserveHoldInput(request);
-        var res = reserveUC.reserve(toReserveCommand(in));
+        var transfer = PaymentTransferStore.fromReserve(in.accountId(), in.holdId(), in.currency(), in.amount(), in.reasonOrNull(), in.idempotencyKey());
+        var newHold = transferStore.reserve(transfer);
 
         responseObserver.onNext(ReserveHoldResponse.newBuilder()
-        .setOk(res.ok())
-        .setNewHold(GrpcMoney.str(res.newHold()))
+        .setOk(true)
+        .setNewHold(GrpcMoney.str(newHold))
         .build());
         responseObserver.onCompleted();
         }
 
         @Override
         public void releaseHold(ReleaseHoldRequest request, StreamObserver<ReleaseHoldResponse> responseObserver) {
-        var in = toReleaseHoldInput(request);  
-
-        var res = releaseUC.release(toReleaseCommand(in));
-
-        responseObserver.onNext(ReleaseHoldResponse.newBuilder()
-        .setOk(res.ok())
-        .setNewHold(GrpcMoney.str(res.newHold()))
-        .build());
-        responseObserver.onCompleted();
+        responseObserver.onError(Status.PERMISSION_DENIED.withDescription("Release requires a durable cancellation workflow").asRuntimeException());
         }
 
     @Override
@@ -146,4 +160,55 @@ public class InternalAccountsGrpcService extends InternalAccountsServiceGrpc.Int
         responseObserver.onNext(out.build());
         responseObserver.onCompleted();
     }
+
+
+    @Override
+    public void resolveAccountOwnership(
+            ResolveAccountOwnershipRequest request,
+            StreamObserver<ResolveAccountOwnershipResponse> responseObserver
+    ) {
+        final UUID accountId;
+
+        try {
+            accountId = UUID.fromString(request.getAccountId());
+        } catch (IllegalArgumentException ex) {
+            responseObserver.onError(
+                Status.INVALID_ARGUMENT
+                    .withDescription("INVALID_ACCOUNT_ID")
+                    .asRuntimeException()
+            );
+            return;
+        }
+
+        try {
+            var result = resolveOwnershipUC.resolve(
+                new ResolveAccountOwnershipUseCase.Command(accountId)
+            );
+
+            responseObserver.onNext(
+                ResolveAccountOwnershipResponse.newBuilder()
+                    .setAccountId(result.accountId().toString())
+                    .setOwnerCustomerId(result.ownerCustomerId().toString())
+                    .setAccountStatus(result.accountStatus())
+                    .build()
+            );
+
+            responseObserver.onCompleted();
+
+        } catch (NoSuchElementException ex) {
+            responseObserver.onError(
+                Status.NOT_FOUND
+                    .withDescription("ACCOUNT_NOT_FOUND")
+                    .asRuntimeException()
+            );
+
+        } catch (Exception ex) {
+            responseObserver.onError(
+                Status.INTERNAL
+                    .withDescription("ACCOUNT_OWNERSHIP_LOOKUP_FAILED")
+                    .asRuntimeException()
+            );
+        }
+    }
+
 }
