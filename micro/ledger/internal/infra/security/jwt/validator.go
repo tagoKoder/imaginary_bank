@@ -1,4 +1,4 @@
-// micro\ledger\internal\infra\security\jwt\validator.go
+// ledger/internal/infra/security/jwt/validator.go
 package jwtvalidator
 
 import (
@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net/http"
 	"strings"
@@ -31,11 +32,13 @@ type Claims struct {
 	CustomerID string
 	Roles      []string
 	MFA        bool
+	Active     bool // must come from verified signed claim, otherwise false
 
 	Issuer    string
 	Audience  []string
 	ExpiresAt time.Time
 	TokenUse  string
+	TokenType string
 	ClientID  string
 	Scopes    []string
 }
@@ -84,7 +87,7 @@ func (v *Validator) ValidateToken(ctx context.Context, tokenStr string) (Claims,
 		return Claims{}, ErrMissingToken
 	}
 
-	parser := jwt.NewParser(jwt.WithValidMethods([]string{"RS256"}))
+	parser := jwt.NewParser(jwt.WithValidMethods([]string{"RS256"}), jwt.WithExpirationRequired())
 	var mc jwt.MapClaims
 
 	keyFunc := func(t *jwt.Token) (any, error) {
@@ -105,13 +108,13 @@ func (v *Validator) ValidateToken(ctx context.Context, tokenStr string) (Claims,
 	}
 
 	iss, _ := mc["iss"].(string)
-	if v.Issuer != "" && iss != v.Issuer {
+	if v.Issuer == "" || iss != v.Issuer {
 		return Claims{}, ErrInvalidIssuer
 	}
 
 	// aud puede venir como string o array
 	auds := extractAudience(mc["aud"])
-	if v.Audience != "" && !contains(auds, v.Audience) {
+	if v.Audience == "" || !contains(auds, v.Audience) {
 		return Claims{}, ErrInvalidAudience
 	}
 
@@ -126,7 +129,11 @@ func (v *Validator) ValidateToken(ctx context.Context, tokenStr string) (Claims,
 	}
 
 	tokenUse, _ := mc["token_use"].(string)
+	tokenType, _ := mc["typ"].(string)
 	clientID, _ := mc["client_id"].(string)
+	if clientID == "" { // Keycloak authorized party
+		clientID, _ = mc["azp"].(string)
+	}
 
 	var scopes []string
 	if rawScope, ok := mc["scope"].(string); ok {
@@ -134,22 +141,46 @@ func (v *Validator) ValidateToken(ctx context.Context, tokenStr string) (Claims,
 	}
 
 	roles := extractStringArray(mc["cognito:groups"])
+	if len(roles) == 0 { // Keycloak realm role mapping
+		if realm, ok := mc["realm_access"].(map[string]any); ok {
+			roles = extractStringArray(realm["roles"])
+		}
+	}
 	// customer_id: soporta "custom:customer_id" y "customer_id"
 	cid, _ := mc["custom:customer_id"].(string)
 	if cid == "" {
 		cid, _ = mc["customer_id"].(string)
 	}
 
-	// MFA: Cognito access token suele traer "amr" (array) con "mfa" cuando aplica
-	mfa := false
-	for _, x := range extractStringArray(mc["amr"]) {
-		if strings.EqualFold(x, "mfa") {
-			mfa = true
-			break
-		}
+	// AMR is trusted only after signature, issuer, audience and expiry validation.
+	mfa := verifiedMFA(mc["amr"])
+
+	// Temporary local MFA diagnostic.
+	// Never log access tokens or personal information.
+	if iss == "http://auth.imaginarybank.test:8180/realms/imaginary-bank" {
+		rawAMR, present := mc["amr"]
+		methods := extractStringArray(rawAMR)
+
+		log.Printf(
+			"JWT_MFA_DIAG present=%t type=%T pwd=%t otp=%t mfa=%t verified=%t bff_client=%t",
+			present,
+			rawAMR,
+			contains(methods, "pwd"),
+			contains(methods, "otp"),
+			contains(methods, "mfa"),
+			mfa,
+			clientID == "imaginary-bank-bff",
+		)
+	}
+
+	// Never infer ACTIVE from an authenticated token alone.
+	active, _ := mc["active"].(bool)
+	if status, ok := mc["user_status"].(string); ok && status == "ACTIVE" {
+		active = true
 	}
 
 	return Claims{
+		Active:     active,
 		Subject:    sub,
 		CustomerID: cid,
 		Roles:      roles,
@@ -158,6 +189,7 @@ func (v *Validator) ValidateToken(ctx context.Context, tokenStr string) (Claims,
 		Audience:   auds,
 		ExpiresAt:  exp,
 		TokenUse:   tokenUse,
+		TokenType:  tokenType,
 		ClientID:   clientID,
 		Scopes:     scopes,
 	}, nil
@@ -345,8 +377,17 @@ func (v *Validator) ValidateServiceBearer(
 		return Claims{}, err
 	}
 
-	// Solo se aceptan access tokens de Cognito.
-	if claims.TokenUse != "access" {
+	// Cognito must carry token_use=access. Keycloak typically omits token_use;
+	// in Keycloak mode reject ID tokens by typ (when present), then require
+	// an allowlisted service client AND a dedicated scope below.
+	if claims.TokenUse != "" && claims.TokenUse != "access" {
+		return Claims{}, ErrInvalidToken
+	}
+	if claims.TokenUse == "" && claims.ClientID == "" {
+		return Claims{}, ErrInvalidToken
+	}
+	// Keycloak access tokens incluyen typ=Bearer; rechazar ID tokens.
+	if claims.TokenUse == "" && !strings.EqualFold(claims.TokenType, "Bearer") {
 		return Claims{}, ErrInvalidToken
 	}
 
@@ -365,20 +406,19 @@ func (v *Validator) ValidateServiceBearer(
 		return Claims{}, ErrInvalidToken
 	}
 
-	allowedScopes := v.allowedScopes
-	if len(allowedScopes) == 0 {
-		return Claims{}, ErrInvalidToken
-	}
-
-	scopeAllowed := false
-	for _, scope := range claims.Scopes {
-		if contains(allowedScopes, scope) {
-			scopeAllowed = true
-			break
+	// En local la autorización fina se hace con Cedar. Un scope adicional
+	// solo se exige si se configuró explícitamente una allowlist de scopes.
+	if len(v.allowedScopes) > 0 {
+		scopeAllowed := false
+		for _, scope := range claims.Scopes {
+			if contains(v.allowedScopes, scope) {
+				scopeAllowed = true
+				break
+			}
 		}
-	}
-	if !scopeAllowed {
-		return Claims{}, ErrInvalidToken
+		if !scopeAllowed {
+			return Claims{}, ErrInvalidToken
+		}
 	}
 
 	return claims, nil

@@ -11,7 +11,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/shopspring/decimal v1.4.0
 	github.com/sony/gobreaker v1.0.0
-	github.com/tagoKoder/bank-contracts v0.3.0
+	github.com/tagoKoder/bank-contracts v0.8.0
 	google.golang.org/grpc v1.84.0
 	google.golang.org/protobuf v1.36.12
 	gorm.io/driver/postgres v1.6.0

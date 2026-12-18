@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -207,7 +208,7 @@ func (s *ledgerAppService) CreditAccountSystem(ctx context.Context, cmd in.Credi
 	}
 
 	// Validación básica en Accounts (self-credit)
-	vresp, err := s.accounts.ValidateAccountsAndLimits(ctx, &accountsv1.ValidateAccountsAndLimitsRequest{
+	vresp, err := s.accounts.ValidateAccountsAndLimits(out.WithServiceIdentity(ctx), &accountsv1.ValidateAccountsAndLimitsRequest{
 		SourceAccountId:      cmd.AccountID.String(),
 		DestinationAccountId: cmd.AccountID.String(),
 		Currency:             cmd.Currency,
@@ -267,6 +268,7 @@ func (s *ledgerAppService) CreditAccountSystem(ctx context.Context, cmd in.Credi
 		payload := map[string]any{
 			"journal_id":   journalID.String(),
 			"currency":     cmd.Currency,
+			"event_id":     "bonus:"+journalID.String(),
 			"reason":       cmd.Reason,
 			"external_ref": cmd.ExternalRef,
 			"occurred_at":  now.Format(time.RFC3339Nano),
@@ -312,6 +314,7 @@ func (s *ledgerAppService) CreditAccountSystem(ctx context.Context, cmd in.Credi
 		return nil, err
 	}
 
+	log.Printf("BONUS_LEDGER stage=committed journal=%s",journalID)
 	_ = s.audit.Record(ctx, "ledger.credit_system", journalID.String(), now, map[string]any{
 		"account_id":   cmd.AccountID.String(),
 		"currency":     cmd.Currency,

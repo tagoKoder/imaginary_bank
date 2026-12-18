@@ -1,7 +1,9 @@
+// ledger/internal/infra/security/authz/resource_templates.go
 package authz
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	vptypes "github.com/aws/aws-sdk-go-v2/service/verifiedpermissions/types"
@@ -25,7 +27,15 @@ func NewTemplates(u uow.UnitOfWorkManager) *Templates { return &Templates{uow: u
 func (t *Templates) Resolve(ctx context.Context, template string, req any) (Resolved, error) {
 	switch template {
 	case T_PAYMENT_NEW:
-		return Resolved{ResourceType: "Payment", ResourceID: "new"}, nil
+		payment, ok := req.(interface{ GetSourceAccountId() string })
+		if !ok {
+			return Resolved{}, fmt.Errorf("invalid payment resource")
+		}
+		id, err := uuid.Parse(payment.GetSourceAccountId())
+		if err != nil || id == uuid.Nil {
+			return Resolved{}, fmt.Errorf("invalid source account")
+		}
+		return Resolved{ResourceType: "Account", ResourceID: id.String()}, nil
 	case T_PAYMENT_BY_ID:
 		id := ExtractStringField(req, "PaymentId")
 		if id == "" {
@@ -75,19 +85,37 @@ func (t *Templates) Resolve(ctx context.Context, template string, req any) (Reso
 	}
 }
 
-func (t *Templates) lookupPaymentOwner(ctx context.Context, paymentID string) string {
+func (t *Templates) lookupPaymentOwner(
+	ctx context.Context,
+	paymentID string,
+) string {
 	pid, err := uuid.Parse(paymentID)
+	if err != nil || pid == uuid.Nil {
+		return ""
+	}
+
+	var owner string
+
+	err = t.uow.DoRead(ctx, func(rr uow.ReadRepos) error {
+		p, err := rr.Payments().FindById(ctx, pid)
+		if err != nil {
+			return err
+		}
+
+		if p == nil ||
+			p.CustomerID == nil ||
+			*p.CustomerID == uuid.Nil {
+			return nil
+		}
+
+		owner = p.CustomerID.String()
+
+		return nil
+	})
+
 	if err != nil {
 		return ""
 	}
-	var owner string
-	_ = t.uow.DoRead(ctx, func(rr uow.ReadRepos) error {
-		p, err := rr.Payments().FindById(ctx, pid)
-		if err != nil || p == nil {
-			return nil
-		}
-		owner = extractUUIDStringField(p, "CustomerID")
-		return nil
-	})
+
 	return owner
 }

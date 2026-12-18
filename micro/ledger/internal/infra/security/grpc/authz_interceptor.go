@@ -4,14 +4,21 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"log"
+ "os"
+	"math/big"
+	"strconv"
 	"strings"
 	"time"
 
 	vptypes "github.com/aws/aws-sdk-go-v2/service/verifiedpermissions/types"
 	"github.com/google/uuid"
+	in "github.com/tagoKoder/ledger/internal/domain/port/in"
 	"github.com/tagoKoder/ledger/internal/domain/port/out"
+	"github.com/tagoKoder/ledger/internal/infra/config"
 	"github.com/tagoKoder/ledger/internal/infra/security/authz"
 	"github.com/tagoKoder/ledger/internal/infra/security/avp"
+	"github.com/tagoKoder/ledger/internal/infra/security/cedar"
 	authctx "github.com/tagoKoder/ledger/internal/infra/security/context"
 	jwtvalidator "github.com/tagoKoder/ledger/internal/infra/security/jwt"
 	"google.golang.org/grpc"
@@ -21,11 +28,15 @@ import (
 )
 
 type Interceptor struct {
-	jwt      *jwtvalidator.Validator
-	avp      *avp.Client
-	registry *authz.Registry
-	tpl      *authz.Templates
-	audit    out.AuditPort
+	jwt             *jwtvalidator.Validator
+	avp             *avp.Client
+	mode            string
+	cedarPDP        *cedar.Client
+	registry        *authz.Registry
+	tpl             *authz.Templates
+	audit           out.AuditPort
+	statementAccess in.ResolveStatementAccessUseCase
+	paymentAccess   in.ResolvePaymentAccessUseCase
 
 	hashSaltIP string
 	hashSaltUA string
@@ -38,9 +49,20 @@ func NewAuthzInterceptor(
 	tpl *authz.Templates,
 	audit out.AuditPort,
 	hashSaltIP, hashSaltUA string,
+	cfg *config.Config,
+	statementAccess in.ResolveStatementAccessUseCase,
+	paymentAccess in.ResolvePaymentAccessUseCase,
 ) *Interceptor {
+	mode := cfg.AuthzMode
+	var local *cedar.Client
+	if mode == "cedar" {
+		// The shared key authenticates this process to the PDP, not the end-user.
+		// Failure to configure Cedar always denies sensitive operations.
+		local, _ = cedar.New(cfg.CedarPdpBaseURL, cfg.PdpSharedKey)
+	}
 	return &Interceptor{
 		jwt: jwtv, avp: avpc, registry: reg, tpl: tpl, audit: audit,
+		mode: mode, cedarPDP: local, statementAccess: statementAccess, paymentAccess: paymentAccess,
 		hashSaltIP: hashSaltIP, hashSaltUA: hashSaltUA,
 	}
 }
@@ -75,43 +97,81 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 
 		authzHdr := readIncoming(ctx, "authorization")
 
-		// SERVICE_ONLY: token de cliente OAuth autorizado y scope exacto.
+		// M2M: validar firma, emisor, audiencia, cliente autorizado y
+		// politica Cedar ANTES de ejecutar cualquier movimiento contable.
 		if def.Mode == authz.ModeServiceOnly {
+			const creditRoute = "/bank.ledgerpayments.v1.LedgerService/CreditAccountSystem"
+			if info.FullMethod != creditRoute || def.ActionID != "ledger.accounts.credit_system" {
+				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "unsupported_service_route", time.Now().UTC(), nil)
+				return nil, status.Error(codes.PermissionDenied, "unsupported service operation")
+			}
 			claims, err := i.jwt.ValidateServiceBearer(ctx, authzHdr)
 			if err != nil {
-				i.bestEffortAudit(
-					ctx,
-					info.FullMethod,
-					"DENY",
-					"service_authn_failed",
-					time.Now().UTC(),
-					nil,
-				)
-				return nil, status.Error(codes.PermissionDenied, "forbidden")
+				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "service_authn_failed", time.Now().UTC(), nil)
+				return nil, status.Error(codes.Unauthenticated, "invalid service credential")
 			}
-
+			if claims.ClientID != "imaginary-bank-account-service" || i.mode != "cedar" || i.cedarPDP == nil {
+				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "service_not_authorized", time.Now().UTC(), nil)
+				return nil, status.Error(codes.PermissionDenied, "service not authorized")
+			}
+			// Interfaz de getters generados por protoc: evita depender del paquete pb.
+			credit, ok := req.(interface {
+				GetAccountId() string
+				GetIdempotencyKey() string
+				GetCurrency() string
+				GetAmount() string
+				GetExternalRef() string
+				GetReason() string
+			})
+			if !ok {
+				return nil, status.Error(codes.InvalidArgument, "invalid system credit request")
+			}
+			accountID := credit.GetAccountId()
+			ext := credit.GetExternalRef()
+			idem := credit.GetIdempotencyKey()
+			amount, amountOK := new(big.Rat).SetString(credit.GetAmount())
+			bonus := big.NewRat(50, 1)
+			// Contrato del onboarding: act:<registration UUID>:savings,
+			// con clave de credito act:<UUID>:savings:opening_bonus.
+			refOK := false
+			if strings.HasPrefix(ext, "act:") && strings.HasSuffix(ext, ":savings") {
+				idText := strings.TrimSuffix(strings.TrimPrefix(ext, "act:"), ":savings")
+				_, parseErr := uuid.Parse(idText)
+				refOK = parseErr == nil
+			}
+			_, accountErr := uuid.Parse(accountID)
+			if accountErr != nil || !refOK || idem != ext+":opening_bonus" ||
+				credit.GetCurrency() != "USD" || credit.GetReason() != "registration_bonus" ||
+				!amountOK || amount.Cmp(bonus) != 0 {
+				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "invalid_bonus_credit", time.Now().UTC(), nil)
+				return nil, status.Error(codes.InvalidArgument, "invalid registration bonus")
+			}
+			ctx = authctx.WithRouteTemplate(ctx, "POST "+info.FullMethod)
 			ctx = authctx.WithActionID(ctx, def.ActionID)
-			ctx = authctx.WithRouteTemplate(ctx, "CALL "+info.FullMethod)
-
-			resp, handlerErr := handler(ctx, req)
-
+			ctx = authctx.WithIdempotencyKey(ctx, idem)
+			ctx = authctx.WithAccessToken(ctx, bearerValue(authzHdr))
+			allowed := i.cedarPDP.Allow(ctx, cedar.Request{
+				Principal: cedarUID("Service", claims.ClientID),
+				Action:    cedarUID("Action", def.ActionID),
+				Resource:  cedarUID("SystemCredit", idem),
+				Entities: []any{
+					map[string]any{"uid": map[string]any{"type": "ImaginaryBank::Service", "id": claims.ClientID}, "attrs": map[string]any{"active": true, "client_id": claims.ClientID}, "parents": []any{}},
+					map[string]any{"uid": map[string]any{"type": "ImaginaryBank::SystemCredit", "id": idem}, "attrs": map[string]any{"account_id": accountID, "currency": credit.GetCurrency(), "amount": "50.00", "external_ref": ext, "reason": credit.GetReason(), "idempotency_key": idem}, "parents": []any{}},
+				},
+				Context: map[string]any{"mfa_verified": false},
+			})
+			if !allowed {
+				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "service_cedar_deny", time.Now().UTC(), map[string]any{"action": def.ActionID})
+				return nil, status.Error(codes.PermissionDenied, "service policy denied")
+			}
+			ctx = authctx.WithAuthzDecision(ctx, "ALLOW")
+			resp, hErr := handler(ctx, req)
 			outcome := "ok"
-			if handlerErr != nil {
+			if hErr != nil {
 				outcome = "handler_error"
 			}
-			i.bestEffortAudit(
-				ctx,
-				info.FullMethod,
-				"ALLOW",
-				outcome,
-				time.Now().UTC(),
-				map[string]any{
-					"client_id": claims.ClientID,
-					"action":    def.ActionID,
-				},
-			)
-
-			return resp, handlerErr
+			i.bestEffortAudit(ctx, info.FullMethod, "ALLOW", outcome, time.Now().UTC(), map[string]any{"action": def.ActionID, "client_id": claims.ClientID})
+			return resp, hErr
 		}
 
 		// Token de usuario requerido para AUTHN_ONLY/AUTHZ.
@@ -151,13 +211,77 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 			return handler(ctx, req)
 		}
 
-		// AUTHZ
-		resolved, err := i.tpl.Resolve(ctx, def.ResourceTemplate, req)
+		// AUTHZ: statement ownership is resolved via the application use case,
+		// never via optional JWT customer_id / active claims.
+		statementOwner := ""
+		// ACTIVE for statement is established by the application use case, not by editing JWT claims.
+		principalActive := claims.Active
+		if def.ResourceTemplate == authz.T_ACCOUNT_STATEMENT {
+			if i.statementAccess == nil {
+				return nil, status.Error(codes.PermissionDenied, "forbidden")
+			}
+			accountID := authz.ExtractStringField(req, "AccountId")
+			if accountID == "" {
+				return nil, status.Error(codes.InvalidArgument, "account_id required")
+			}
+			verified, resolveErr := i.statementAccess.ResolveStatementAccess(ctx, in.ResolveStatementAccessCommand{
+				AccountID: accountID, Subject: claims.Subject, AccessToken: bearerValue(authzHdr),
+			})
+			if resolveErr != nil {
+				log.Printf("AUTHZ_DENY stage=statement_access reason=unverified method=%s", info.FullMethod)
+				return nil, status.Error(codes.PermissionDenied, "forbidden")
+			}
+			ctx = authctx.WithActor(ctx, authctx.Actor{Subject: claims.Subject, CustomerID: verified.CustomerID, Roles: verified.Roles, MFA: claims.MFA})
+			// Status comes from Identity's server-side state, not a JWT claim.
+			statementOwner = verified.OwnerCustomerID
+			principalActive = true
+			log.Printf("AUTHZ_TRACE stage=statement_access_verified method=%s", info.FullMethod)
+		}
+
+		var paymentOwner string
+		if def.ResourceTemplate == authz.T_PAYMENT_NEW {
+			if i.mode != "cedar" || i.paymentAccess == nil {
+				return nil, status.Error(codes.PermissionDenied, "forbidden")
+			}
+			payment, ok := req.(interface {
+				GetSourceAccountId() string
+				GetDestinationAccountId() string
+			})
+			if !ok {
+				return nil, status.Error(codes.InvalidArgument, "invalid payment")
+			}
+			verified, resolveErr := i.paymentAccess.ResolvePaymentAccess(ctx, in.ResolvePaymentAccessCommand{SourceAccountID: payment.GetSourceAccountId(), DestinationAccountID: payment.GetDestinationAccountId(), Subject: claims.Subject, AccessToken: bearerValue(authzHdr)})
+			if resolveErr != nil {
+				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "payment_access_denied", time.Now().UTC(), nil)
+				return nil, status.Error(codes.PermissionDenied, "forbidden")
+			}
+			ctx = authctx.WithActor(ctx, authctx.Actor{Subject: claims.Subject, CustomerID: verified.CustomerID, Roles: verified.Roles, MFA: claims.MFA})
+			paymentOwner = verified.OwnerCustomerID
+			principalActive = true
+			log.Printf("AUTHZ_TRACE stage=payment_access_verified mfa_verified=%t method=%s", claims.MFA, info.FullMethod)
+		}
+        if def.ResourceTemplate == authz.T_PAYMENT_BY_ID && i.mode == "cedar" {
+            if i.paymentAccess == nil { return nil,status.Error(codes.PermissionDenied,"forbidden") }
+            verified, err := i.paymentAccess.ResolvePaymentPrincipal(ctx, claims.Subject,bearerValue(authzHdr))
+            if err != nil { return nil,status.Error(codes.PermissionDenied,"forbidden") }
+            ctx=authctx.WithActor(ctx,authctx.Actor{Subject:claims.Subject,CustomerID:verified.CustomerID,Roles:verified.Roles,MFA:claims.MFA})
+            principalActive=true
+        }
+        resolved, err := i.tpl.Resolve(ctx, def.ResourceTemplate, req)
 		if err != nil {
 			i.bestEffortAudit(ctx, info.FullMethod, "DENY", "resource_resolve_error", time.Now().UTC(), map[string]any{"err": err.Error()})
 			return nil, status.Error(codes.PermissionDenied, "forbidden")
 		}
 
+		if def.ResourceTemplate == authz.T_ACCOUNT_STATEMENT {
+			// The use case has already matched Identity's linked customer to
+			// Account's ownership. Only for this route, that verified value is
+			// now the trusted resource owner for Cedar.
+			resolved.OwnerCustomerID = statementOwner
+		}
+		if def.ResourceTemplate == authz.T_PAYMENT_NEW {
+			resolved.OwnerCustomerID = paymentOwner
+		}
 		actor := authctx.ActorFrom(ctx)
 		if def.RequireCustomerLink && actor.CustomerID == "" {
 			i.bestEffortAudit(ctx, info.FullMethod, "DENY", "customer_link_missing", time.Now().UTC(), nil)
@@ -183,6 +307,68 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 			avpCtx[k] = v
 		}
 
+		// Local Cedar PDP never receives a fabricated owner. Missing owner
+		// always denies: this is essential for BOLA protection.
+		if i.mode == "cedar" {
+			log.Printf(
+				"AUTHZ_DIAG method=%s action=%s "+
+					"has_subject=%t has_customer_link=%t "+
+					"has_owner=%t has_resource=%t",
+				info.FullMethod,
+				def.ActionID,
+				actor.Subject != "",
+				actor.CustomerID != "",
+				resolved.OwnerCustomerID != "",
+				resolved.ResourceID != "" && resolved.ResourceID != "new",
+			)
+			if !principalActive {
+				return nil, status.Error(codes.PermissionDenied, "account status not verified")
+			}
+			if i.cedarPDP == nil || actor.Subject == "" || actor.CustomerID == "" || resolved.OwnerCustomerID == "" || resolved.ResourceID == "" || resolved.ResourceID == "new" {
+				return nil, status.Error(codes.PermissionDenied, "forbidden")
+			}
+			allowed := i.cedarPDP.Allow(ctx, cedar.Request{
+				Principal: cedarUID("User", actor.Subject),
+				Action:    cedarUID("Action", def.ActionID),
+				Resource:  cedarUID(resolved.ResourceType, resolved.ResourceID),
+				Entities: []any{
+					map[string]any{
+						"uid":     map[string]any{"type": "ImaginaryBank::User", "id": actor.Subject},
+						"attrs":   map[string]any{"customer_id": actor.CustomerID, "active": principalActive},
+						"parents": []any{},
+					},
+					map[string]any{
+						"uid":     map[string]any{"type": "ImaginaryBank::" + resolved.ResourceType, "id": resolved.ResourceID},
+						"attrs":   map[string]any{"owner_customer_id": resolved.OwnerCustomerID},
+						"parents": []any{},
+					},
+				},
+				Context: map[string]any{"mfa_verified": actor.MFA},
+			})
+			log.Printf("AUTHZ_CEDAR stage=decision method=%s action=%s allow=%t", info.FullMethod, def.ActionID, allowed)
+			if !allowed {
+				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "cedar_deny", time.Now().UTC(), nil)
+				return nil, status.Error(codes.PermissionDenied, "forbidden")
+			}
+			// Phase 2 authorization preflight only. No financial side effects until
+			// reservation, idempotency and event delivery have been verified.
+			if def.ResourceTemplate == authz.T_PAYMENT_NEW && os.Getenv("PAYMENT_EXECUTION_ENABLED") != "true" {
+				log.Print("PAYMENT_PREFLIGHT authorization=ALLOW execution=BLOCKED")
+				i.bestEffortAudit(ctx, info.FullMethod, "ALLOW", "payment_preflight_execution_blocked", time.Now().UTC(), nil)
+				return nil, status.Error(codes.FailedPrecondition, "payment execution not enabled")
+			}
+			ctx = authctx.WithAuthzDecision(ctx, "ALLOW")
+			resp, hErr := handler(ctx, req)
+			if def.Critical {
+				outcome := "cedar_allow"
+                if hErr != nil { outcome = "handler_error" }
+                i.bestEffortAudit(ctx, info.FullMethod, "ALLOW", outcome, time.Now().UTC(), nil)
+			}
+			return resp, hErr
+		}
+		if i.mode != "avp" || i.avp == nil {
+			return nil, status.Error(codes.PermissionDenied, "unsupported authorization mode")
+		}
 		dec, err := i.avp.AuthorizeWithToken(ctx, authctx.AccessToken(ctx), authz.Action{ID: def.ActionID, RouteTemplate: authctx.RouteTemplate(ctx)}, authz.Resource{
 			Type: resolved.ResourceType, ID: resolved.ResourceID, OwnerCustomerID: resolved.OwnerCustomerID,
 		}, avpCtx)
@@ -254,4 +440,9 @@ func bearerValue(header string) string {
 func shaHex(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
+}
+
+// cedarUID quotes identifiers so JWT claim values cannot forge entity syntax.
+func cedarUID(entityType, id string) string {
+	return "ImaginaryBank::" + entityType + "::" + strconv.Quote(id)
 }

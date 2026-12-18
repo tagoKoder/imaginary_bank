@@ -3,6 +3,7 @@ package messaging
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -46,5 +47,9 @@ func (p *EventBridgePublisher) Publish(ctx context.Context, eventType, key strin
 		}
 		return &TemporaryPublishError{Message: "eventbridge put-events partial failure", Code: "partial_failure"}
 	}
-	return nil
+	if len(out.Entries)!=1 || out.Entries[0].EventId==nil || *out.Entries[0].EventId=="" {
+        return &TemporaryPublishError{Message:"eventbridge event identity missing",Code:"missing_event_id"}
+    }
+    log.Printf("LEDGER_EVENTBRIDGE stage=accepted aggregate=%s event=%s",key,*out.Entries[0].EventId)
+    return nil
 }

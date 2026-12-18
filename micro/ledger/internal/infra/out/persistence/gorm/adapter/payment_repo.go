@@ -5,12 +5,12 @@ import (
 	"context"
 	"errors"
 	"time"
-
 	"github.com/google/uuid"
 	dm "github.com/tagoKoder/ledger/internal/domain/model"
 	out "github.com/tagoKoder/ledger/internal/domain/port/out"
 	"github.com/tagoKoder/ledger/internal/infra/out/persistence/gorm/entity"
 	"gorm.io/gorm"
+ "gorm.io/gorm/clause"
 )
 
 type PaymentRepo struct{ db *gorm.DB }
@@ -38,6 +38,23 @@ func (r *PaymentRepo) FindByIdempotencyKey(ctx context.Context, key string) (*dm
 	return toDomainPayment(&m), nil
 }
 
+func (r *PaymentRepo) CreatePending(ctx context.Context, p *dm.Payment) error {
+ m := fromDomainPayment(p)
+ return r.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name:"idempotency_key"}}, DoNothing:true}).Create(&m).Error
+}
+func (r *PaymentRepo) LockById(ctx context.Context, id uuid.UUID) (*dm.Payment,error) {
+ var m entity.PaymentEntity
+ if err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength:"UPDATE"}).First(&m,"id = ?",id).Error; err != nil { return nil,err }
+ return toDomainPayment(&m),nil
+}
+func (r *PaymentRepo) TouchPending(ctx context.Context,id uuid.UUID) error {
+ return r.db.WithContext(ctx).Model(&entity.PaymentEntity{}).Where("id = ? AND status = ?",id,"pending").Update("updated_at",time.Now().UTC()).Error
+}
+func (r *PaymentRepo) ListPending(ctx context.Context, limit int) ([]uuid.UUID,error) {
+ var ids []uuid.UUID
+ err := r.db.WithContext(ctx).Model(&entity.PaymentEntity{}).Where("status = ? AND idempotency_key LIKE ?", "pending", "pay:v2:%").Order("updated_at ASC, id ASC").Limit(limit).Pluck("id",&ids).Error
+ return ids,err
+}
 func (r *PaymentRepo) Insert(ctx context.Context, p *dm.Payment) error {
 	m := fromDomainPayment(p)
 	return r.db.WithContext(ctx).Create(&m).Error

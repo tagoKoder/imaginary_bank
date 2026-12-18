@@ -67,26 +67,37 @@ func (r *ResourceResolver) Resolve(ctx context.Context, fullMethod string, req a
 	}
 }
 
-func (r *ResourceResolver) lookupPaymentOwner(ctx context.Context, paymentID string) string {
+func (r *ResourceResolver) lookupPaymentOwner(
+	ctx context.Context,
+	paymentID string,
+) string {
 	pid, err := uuid.Parse(paymentID)
-	if err != nil {
+	if err != nil || pid == uuid.Nil {
 		return ""
 	}
 
 	var owner string
-	_ = r.uow.DoRead(ctx, func(rr uow.ReadRepos) error {
+
+	err = r.uow.DoRead(ctx, func(rr uow.ReadRepos) error {
 		p, err := rr.Payments().FindById(ctx, pid)
 		if err != nil {
+			return err
+		}
+
+		if p == nil ||
+			p.CustomerID == nil ||
+			*p.CustomerID == uuid.Nil {
 			return nil
 		}
-		// Requiere que Payment tenga CustomerID (ver diff opcional).
-		// Si no existe, queda vacío.
-		type customerIDCarrier interface{ GetCustomerID() string }
-		_ = customerIDCarrier(nil)
 
-		// Evitamos acoplar por interface; usamos reflection-like por campo si existe:
-		owner = extractUUIDStringField(p, "CustomerID")
+		owner = p.CustomerID.String()
+
 		return nil
 	})
+
+	if err != nil {
+		return ""
+	}
+
 	return owner
 }

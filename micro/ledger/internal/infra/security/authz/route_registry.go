@@ -1,3 +1,4 @@
+// ledger/internal/infra/security/authz/route_registry.go
 package authz
 
 import "maps"
