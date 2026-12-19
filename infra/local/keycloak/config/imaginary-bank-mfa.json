@@ -1,6 +1,7 @@
 {
   "clientId": "imaginary-bank-bff",
   "flowAlias": "imaginary-bank-browser-mfa-v1",
+  "referenceMaxAgeMode": "realm-session-max",
   "executions": [
     {
       "provider": "auth-username-password-form",
