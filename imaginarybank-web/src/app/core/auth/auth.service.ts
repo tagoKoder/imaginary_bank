@@ -145,6 +145,32 @@ export class AuthService {
     this.invalidateSessionCache();
   }
 
+  /**
+   * Finish banking authentication after enrollment or a preflight MFA denial.
+   * Revoke the old application session before starting a new OIDC flow.
+   * No activation or payment is repeated automatically.
+   */
+  async reauthenticate(redirectPath = '/home'): Promise<void> {
+    try {
+      // A previous automatic refresh may have rotated the session and CSRF.
+      this.csrf.clear();
+      const token = await this.csrf.getToken();
+      await firstValueFrom(
+        this.sessionApi.logoutWebSession({ xCSRFToken: token })
+      );
+    } catch (error) {
+      // An absent/expired session is already unusable. Other failures
+      // are not treated as a confirmed logout.
+      if (!(error instanceof HttpErrorResponse) || error.status !== 401) {
+        throw error;
+      }
+    } finally {
+      this.csrf.clear();
+      this.invalidateSessionCache();
+    }
+    this.startLogin(redirectPath);
+  }
+
   async logout(): Promise<void> {
     const token = await this.csrf.getToken();
 

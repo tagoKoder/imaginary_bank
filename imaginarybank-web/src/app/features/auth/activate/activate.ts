@@ -50,6 +50,8 @@ export class Activate implements OnInit {
     'ib.pending_activation_idempotency_key';
 
   busy = false;
+  activationConfirmed = false;
+  reauthenticating = false;
   loadingSession = true;
 
   errorMessage = '';
@@ -265,9 +267,22 @@ export class Activate implements OnInit {
    *
    * Angular no recibe el registration_token ni el JWT.
    */
+  async finishAuthentication(): Promise<void> {
+    if (!this.activationConfirmed || this.reauthenticating) return;
+    this.reauthenticating = true;
+    try {
+      this.errorMessage = '';
+      await this.auth.reauthenticate('/home');
+    } catch {
+      this.errorMessage = 'La cuenta ya está activada. No se pudo cerrar la sesión anterior. Intenta completar el acceso nuevamente.';
+    } finally {
+      this.reauthenticating = false;
+    }
+  }
+
   async activate(): Promise<void> {
 
-    if (this.busy || this.loadingSession) {
+    if (this.busy || this.loadingSession || this.activationConfirmed) {
       return;
     }
 
@@ -387,6 +402,7 @@ export class Activate implements OnInit {
         );
       }
 
+      this.activationConfirmed = true;
       this.successMessage =
         'La activación fue aceptada. ' +
         'Verificando tu sesión bancaria...';
@@ -426,11 +442,15 @@ export class Activate implements OnInit {
       this.successMessage =
         'Tu cuenta bancaria fue activada correctamente.';
 
-      await this.router.navigateByUrl('/home');
+      // Enrolling TOTP in the registration flow does not guarantee AMR.
+      // Force one fresh login after confirmed activation, never repeat activation.
+      await this.finishAuthentication();
 
     } catch (error: unknown) {
 
-      this.errorMessage = this.getErrorMessage(error);
+      this.errorMessage = this.activationConfirmed
+        ? 'La cuenta fue activada. No repitas la activación. Completa el inicio de sesión.'
+        : this.getErrorMessage(error);
 
     } finally {
 

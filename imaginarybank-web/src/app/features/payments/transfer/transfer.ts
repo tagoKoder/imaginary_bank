@@ -10,7 +10,14 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { AccountsApi, PaymentsApi, AccountItemDto, AccountLookupItemDto } from '../../../api/bff';
 import { CsrfService } from '../../../core/security/csrf.service';
+import { AuthService } from '../../../core/auth/auth.service';
 import { IdempotencyKeyService } from '../../../core/security/idempotency.service';
+
+export function paymentPreflightCode(error: unknown): 'PAYMENT_MFA_REQUIRED' | 'PAYMENT_AUTHORIZATION_DENIED' | null {
+  if (!(error instanceof HttpErrorResponse) || error.status !== 403) return null;
+  const code = error.error?.code;
+  return code === 'PAYMENT_MFA_REQUIRED' || code === 'PAYMENT_AUTHORIZATION_DENIED' ? code : null;
+}
 
 type TransferPayload = {
   source_account: string;
@@ -41,6 +48,8 @@ export class Transfer implements OnInit {
   sending = false;
   review = false;
   uncertain = false;
+  needsReauthentication = false;
+  reauthenticating = false;
   errorMessage = '';
   successMessage = '';
 
@@ -55,6 +64,7 @@ export class Transfer implements OnInit {
     private readonly accountsApi: AccountsApi,
     private readonly paymentsApi: PaymentsApi,
     private readonly csrf: CsrfService,
+    private readonly auth: AuthService,
     private readonly idempotency: IdempotencyKeyService,
     private readonly route: ActivatedRoute,
     private readonly router: Router
@@ -140,7 +150,7 @@ export class Transfer implements OnInit {
     const a = this.sourceAccount;
     const b = this.recipient;
     const v = this.form.getRawValue();
-    return !this.form.invalid && !this.lookingUp && !this.sending && !this.uncertain &&
+    return !this.form.invalid && !this.lookingUp && !this.sending && !this.uncertain && !this.needsReauthentication &&
       !!a && a.status.toLowerCase() === 'active' && !!b &&
       this.validatedNumber === v.destination.trim() &&
       a.id !== b.account_id &&
@@ -193,7 +203,19 @@ export class Transfer implements OnInit {
       this.pendingPayload = null;
       await this.router.navigate(['/payments', res.payment_id]);
     } catch (err) {
-      if (submitted) {
+      const rejection = submitted ? paymentPreflightCode(err) : null;
+      if (rejection) {
+        // Ledger explicitly rejected before running the financial handler.
+        // No retry is sent here. A new user confirmation is required.
+        this.pendingKey = null;
+        this.pendingPayload = null;
+        this.review = false;
+        this.form.enable({emitEvent: false});
+        this.needsReauthentication = rejection === 'PAYMENT_MFA_REQUIRED';
+        this.errorMessage = this.needsReauthentication
+          ? 'No se ejecutó la transferencia. Vuelve a autenticarte para poder confirmarla.'
+          : 'La transferencia no fue autorizada y no se ejecutó.';
+      } else if (submitted) {
         // Un timeout o error de red puede haber ocurrido después del commit del pago.
         this.uncertain = true;
         this.errorMessage = 'El resultado es incierto. NO crees otra transferencia. Conserva la referencia y verifica el movimiento antes de reintentar.';
@@ -204,6 +226,19 @@ export class Transfer implements OnInit {
       }
     } finally {
       this.sending = false;
+    }
+  }
+
+  async reauthenticate(): Promise<void> {
+    if (!this.needsReauthentication || this.reauthenticating || this.uncertain) return;
+    this.reauthenticating = true;
+    try {
+      // Do not store or automatically submit the payment across redirects.
+      await this.auth.reauthenticate('/transfer');
+    } catch {
+      this.errorMessage = 'No se pudo iniciar la autenticación. No se ejecutó el pago.';
+    } finally {
+      this.reauthenticating = false;
     }
   }
 

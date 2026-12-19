@@ -106,8 +106,17 @@
           icon="pi pi-check"
           label="Activar cuenta bancaria"
           [loading]="busy"
-          [disabled]="busy || form.invalid"
+          [disabled]="busy || form.invalid || activationConfirmed"
           class="w-full mt-3">
+        </button>
+
+        <button
+          *ngIf="activationConfirmed"
+          pButton
+          type="button"
+          label="Completar acceso seguro"
+          [disabled]="busy || reauthenticating"
+          (click)="finishAuthentication()">
         </button>
 
       </form>

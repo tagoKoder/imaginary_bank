@@ -3,6 +3,9 @@
     <p class="text-600">Transferencias entre cuentas de Imaginary Bank, incluso de otros clientes.</p>
     <p *ngIf="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
     <p *ngIf="uncertain" class="warning" role="alert">Operación de resultado incierto: el formulario está bloqueado para evitar duplicar el pago.</p>
+    <button *ngIf="needsReauthentication" pButton type="button"
+      label="Volver a autenticarme" [disabled]="reauthenticating"
+      (click)="reauthenticate()"></button>
     <p *ngIf="loadingAccounts">Cargando tus cuentas…</p>
     <form [formGroup]="form" (ngSubmit)="openReview()" *ngIf="!review" class="fields">
       <label for="source">Cuenta origen</label>
@@ -45,7 +48,7 @@
       <div>Referencia: {{ form.controls.memo.value || 'Sin referencia' }}</div>
       <p class="text-600">Confirma los datos antes de enviar. Un pago puede procesarse de forma asíncrona.</p>
       <div class="actions">
-        <button pButton type="button" class="p-button-outlined" label="Corregir" [disabled]="sending" (click)="cancelReview()"></button>
+        <button pButton type="button" class="p-button-outlined" label="Corregir" [disabled]="sending || uncertain" (click)="cancelReview()"></button>
         <button pButton type="button" label="Confirmar y enviar" [disabled]="sending || uncertain" (click)="confirmAndSend()"></button>
       </div>
     </section>
