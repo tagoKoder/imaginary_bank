@@ -253,12 +253,19 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 			verified, resolveErr := i.paymentAccess.ResolvePaymentAccess(ctx, in.ResolvePaymentAccessCommand{SourceAccountID: payment.GetSourceAccountId(), DestinationAccountID: payment.GetDestinationAccountId(), Subject: claims.Subject, AccessToken: bearerValue(authzHdr)})
 			if resolveErr != nil {
 				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "payment_access_denied", time.Now().UTC(), nil)
-				return nil, status.Error(codes.PermissionDenied, "forbidden")
+				return nil, status.Error(codes.PermissionDenied, "PAYMENT_AUTHORIZATION_DENIED")
 			}
 			ctx = authctx.WithActor(ctx, authctx.Actor{Subject: claims.Subject, CustomerID: verified.CustomerID, Roles: verified.Roles, MFA: claims.MFA})
 			paymentOwner = verified.OwnerCustomerID
 			principalActive = true
 			log.Printf("AUTHZ_TRACE stage=payment_access_verified mfa_verified=%t method=%s", claims.MFA, info.FullMethod)
+			// Only after server-side identity, ownership and account status checks.
+			// This is a pre-execution rejection; Cedar still enforces MFA on allowed requests.
+			if !claims.MFA {
+				log.Printf("PAYMENT_AUTHZ decision=DENY reason=mfa_required executed=false method=%s", info.FullMethod)
+				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "payment_mfa_required", time.Now().UTC(), nil)
+				return nil, status.Error(codes.PermissionDenied, "PAYMENT_MFA_REQUIRED")
+			}
 		}
         if def.ResourceTemplate == authz.T_PAYMENT_BY_ID && i.mode == "cedar" {
             if i.paymentAccess == nil { return nil,status.Error(codes.PermissionDenied,"forbidden") }
@@ -348,6 +355,9 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 			log.Printf("AUTHZ_CEDAR stage=decision method=%s action=%s allow=%t", info.FullMethod, def.ActionID, allowed)
 			if !allowed {
 				i.bestEffortAudit(ctx, info.FullMethod, "DENY", "cedar_deny", time.Now().UTC(), nil)
+				if def.ResourceTemplate == authz.T_PAYMENT_NEW {
+					return nil, status.Error(codes.PermissionDenied, "PAYMENT_AUTHORIZATION_DENIED")
+				}
 				return nil, status.Error(codes.PermissionDenied, "forbidden")
 			}
 			// Phase 2 authorization preflight only. No financial side effects until
