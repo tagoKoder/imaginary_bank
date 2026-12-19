@@ -69,7 +69,7 @@ Write-Host ""
 Write-Host "Configuracion Keycloak creada." -ForegroundColor Green
 Write-Host ""
 Write-Host "Administrador: bankadmin"
-Write-Host "Password: $adminPassword"
+Write-Host "Password: stored in the ignored keycloak.env file (read privately)."
 Write-Host ""
 Write-Host "Guarda esta contrasena en un gestor de contrasenas."
 Write-Host "Los archivos generados no deben subirse a Git."

@@ -1,10 +1,6 @@
+# Optional KYC: enable browser-reachable S3 endpoint alias only if used previously.
+# The LocalStack network alias now lives in docker-compose.yml.
 services:
-  localstack:
-    networks:
-      banknet:
-        aliases:
-          - s3.imaginarybank.test
-
   identity:
     environment:
       AWS_LOCALSTACK_ENDPOINT: http://s3.imaginarybank.test:4566

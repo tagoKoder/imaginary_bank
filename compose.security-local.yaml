@@ -1,18 +1,16 @@
+# Local security: Keycloak, its database and Cedar PDP. No app env_file dependencies.
 volumes:
-  keycloak-pgdata:
-
+  keycloak-pgdata: {}
 services:
+  # Persistent Keycloak database.
   keycloak-db:
     image: postgres:16-alpine
     container_name: bank-keycloak-db
     restart: unless-stopped
-
     env_file:
       - ./infra/local/keycloak/keycloak-db.env
-
     volumes:
       - keycloak-pgdata:/var/lib/postgresql/data
-
     healthcheck:
       test:
         - CMD-SHELL
@@ -21,61 +19,61 @@ services:
       timeout: 3s
       retries: 20
       start_period: 10s
-
     networks:
       - banknet
-
+  # OIDC issuer, realm import and health check.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     container_name: bank-keycloak
     restart: unless-stopped
-
     command:
       - start-dev
       - --import-realm
-
     env_file:
       - ./infra/local/keycloak/keycloak.env
-
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
-
-      KC_HTTP_ENABLED: "true"
-      KC_HTTP_PORT: "8180"
-
+      KC_HTTP_ENABLED: 'true'
+      KC_HTTP_PORT: '8180'
       KC_HOSTNAME: http://auth.imaginarybank.test:8180
-      KC_HOSTNAME_STRICT: "true"
-
-      KC_HEALTH_ENABLED: "true"
-      KC_METRICS_ENABLED: "true"
-
+      KC_HOSTNAME_STRICT: 'true'
+      KC_HEALTH_ENABLED: 'true'
+      KC_METRICS_ENABLED: 'true'
     ports:
-      - "127.0.0.1:8180:8180"
-
+      - 127.0.0.1:8180:8180
     volumes:
       - ./infra/local/keycloak/realm:/opt/keycloak/data/import:ro
-
     depends_on:
       keycloak-db:
         condition: service_healthy
-
     healthcheck:
       test:
         - CMD
         - bash
         - -c
-        - >-
-          exec 3<>/dev/tcp/127.0.0.1/9000 &&
-          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
-          read -r status <&3 &&
-          [[ "$$status" == *"200"* ]]
+        - 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf ''GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'' >&3 && read -r status <&3 && [[
+          "$$status" == *"200"* ]]'
       interval: 10s
       timeout: 5s
       retries: 30
       start_period: 60s
-
     networks:
       banknet:
         aliases:
           - auth.imaginarybank.test
+  # Cedar authorization decision point (internal only).
+  cedar-pdp:
+    build:
+      context: ./infra/authz/local-pdp
+      dockerfile: Dockerfile
+    container_name: bank-cedar-pdp
+    restart: unless-stopped
+    env_file:
+      - ./infra/authz/local-pdp/.env
+    volumes:
+      - ./infra/authz/cedar/policies:/policies:ro
+    expose:
+      - '8088'
+    networks:
+      - banknet

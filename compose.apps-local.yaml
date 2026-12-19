@@ -1,0 +1,185 @@
+# Local applications: one-shot ledger migration, Identity, Account, Ledger, BFF.
+# Payment execution explicitly opt-in through Start-ImaginaryBankLocal.ps1 -EnablePayments.
+secrets:
+  maven_settings:
+    file: ./.secrets/maven-settings.xml
+  github_packages_token:
+    environment: GITHUB_PACKAGES_TOKEN
+services:
+  # One-shot Flyway migration; Ledger depends on successful completion.
+  ledger-migrate:
+    image: flyway/flyway:10-alpine
+    container_name: bank-ledger-migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./micro/ledger/resources/migration:/flyway/sql:ro
+    command:
+      - -url=jdbc:postgresql://postgres:5432/ledger
+      - -user=bank
+      - -password=bank
+      - -schemas=public
+      - -connectRetries=30
+      - migrate
+    networks:
+      - banknet
+    restart: 'no'
+  # Registration, identity and session operations.
+  identity:
+    build:
+      context: ./micro/identity
+      dockerfile: Dockerfile
+      secrets:
+        - maven_settings
+        - github_packages_token
+    container_name: bank-identity
+    env_file:
+      - ./micro/identity/.env
+      - ./infra/local/keycloak/generated/identity-service.env
+      - ./infra/authz/local-pdp/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+      cedar-pdp:
+        condition: service_started
+    ports:
+      - 127.0.0.1:19091:9091
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /usr/local/bin/grpc_health_probe -addr=localhost:9091 -connect-timeout=2s -rpc-timeout=2s
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+    networks:
+      - banknet
+    volumes:
+      - ./.aws:/home/appuser/.aws:ro
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      OIDC_SERVICE_CLIENT_ID: imaginary-bank-identity-service
+      OIDC_SERVICE_TOKEN_URL: http://auth.imaginarybank.test:8180/realms/imaginary-bank/protocol/openid-connect/token
+      REGISTRATION_OTP_FROM: noreply@imaginarybank.test
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: '1025'
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: 'false'
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: 'false'
+  # Customers, balances, limits and event consumer.
+  account:
+    build:
+      context: ./micro/account
+      dockerfile: Dockerfile
+      secrets:
+        - maven_settings
+        - github_packages_token
+    container_name: bank-account
+    env_file:
+      - ./micro/account/.env
+      - ./infra/local/keycloak/generated/account-service.env
+      - ./infra/authz/local-pdp/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      cedar-pdp:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:19092:9092
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /usr/local/bin/grpc_health_probe -addr=localhost:9092 -connect-timeout=2s -rpc-timeout=2s
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+    networks:
+      - banknet
+    volumes:
+      - ./.aws:/home/appuser/.aws:ro
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      OIDC_PROVIDER: keycloak
+      CEDAR_PDP_URL: http://cedar-pdp:8088
+      AUTHZ_MODE: cedar
+      COGNITO_ISSUER_URI: http://auth.imaginarybank.test:8180/realms/imaginary-bank
+      COGNITO_AUDIENCE: imaginary-bank-api
+      MESSAGING_SQS_ENABLED: 'true'
+      APP_AWS_LEDGEREVENTSQUEUEURL: http://localstack:4566/000000000000/ledger-events
+      AWS_LEDGER_EVENTS_QUEUE_URL: http://localstack:4566/000000000000/ledger-events
+      PAYMENT_EXECUTION_ENABLED: ${PAYMENT_EXECUTION_ENABLED:-false}
+  # Ledger and payment operations.
+  ledger:
+    build:
+      context: ./micro/ledger
+      dockerfile: Dockerfile
+    container_name: bank-ledger
+    env_file:
+      - ./micro/ledger/.env
+      - ./infra/local/keycloak/generated/ledger-service.env
+      - ./infra/authz/local-pdp/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      account:
+        condition: service_healthy
+      cedar-pdp:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+      ledger-migrate:
+        condition: service_completed_successfully
+    ports:
+      - 127.0.0.1:19093:9093
+    networks:
+      - banknet
+    volumes:
+      - ./.aws:/home/nonroot/.aws:ro
+    environment:
+      APP_ENV: local
+      AUTHZ_MODE: cedar
+      CEDAR_PDP_URL: http://cedar-pdp:8088
+      JWT_ISSUER: http://auth.imaginarybank.test:8180/realms/imaginary-bank
+      JWT_AUDIENCE: imaginary-bank-api
+      JWT_JWKS_URL: http://auth.imaginarybank.test:8180/realms/imaginary-bank/protocol/openid-connect/certs
+      AWS_ENDPOINT_OVERRIDE: http://localstack:4566
+      DOMAIN_EVENTBUS_NAME: default
+      PAYMENT_EXECUTION_ENABLED: ${PAYMENT_EXECUTION_ENABLED:-false}
+  # Web gateway for Angular.
+  bff:
+    build:
+      context: ./bff
+      dockerfile: Dockerfile
+    container_name: bank-bff
+    env_file:
+      - ./bff/.env
+    depends_on:
+      redis:
+        condition: service_started
+      identity:
+        condition: service_healthy
+      account:
+        condition: service_healthy
+      ledger:
+        condition: service_started
+    ports:
+      - 127.0.0.1:8080:8080
+    networks:
+      - banknet
+    restart: unless-stopped

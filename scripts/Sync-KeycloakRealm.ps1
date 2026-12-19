@@ -142,6 +142,27 @@ foreach ($client in @($realm.clients)) {
 }
 
 # Create a dedicated browser flow with no cookie or conditional bypass.
+# Keep AMR evidence valid within the configured realm session lifetime.
+# Authentication freshness for sensitive operations is evaluated separately.
+
+if ($mfa.referenceMaxAgeMode -ne 'realm-session-max') {
+    throw 'Unsupported AMR reference max age mode'
+}
+
+$amrRealmConfig = Invoke-RestMethod `
+    -Method Get `
+    -Uri $api `
+    -Headers $headers
+
+$amrReferenceMaxAge = [int]$amrRealmConfig.ssoSessionMaxLifespan
+
+if ($amrReferenceMaxAge -le 0) {
+    throw 'A bounded realm session lifetime is required'
+}
+
+Write-Host "AUTHN_CONFIG AMR reference max age: $amrReferenceMaxAge seconds"
+
+Write-Host "AUTHN_CONFIG SSO idle timeout: $($amrRealmConfig.ssoSessionIdleTimeout) seconds"
 # This affects only the BFF client; the built-in browser and registration flows stay intact.
 $flowsUrl = "$api/authentication/flows"
 $alias = [Uri]::EscapeDataString($mfa.flowAlias)
@@ -179,7 +200,7 @@ foreach ($desired in $mfa.executions) {
         alias = $desired.configAlias
         config = @{
             'default.reference.value' = $desired.reference
-            'default.reference.maxAge' = '300'
+            'default.reference.maxAge' = [string]$amrReferenceMaxAge
         }
     }
     if ($step.authenticationConfig) {
@@ -227,6 +248,14 @@ for ($i=0; $i -lt 2; $i++) {
     if ($step.providerId -ne $desired.provider -or $step.requirement -ne 'REQUIRED' -or $step.authenticationFlow -or -not $step.authenticationConfig) { throw 'MFA execution order or requirement invalid' }
     $cfg = Invoke-RestMethod -Uri "$api/authentication/config/$($step.authenticationConfig)" -Headers $headers
     if ($cfg.config.'default.reference.value' -ne $desired.reference) { throw 'MFA reference not persisted' }
+    $readAge = [string]$cfg.config.'default.reference.maxAge'
+    if ($readAge -match '^\*+$') {
+        Write-Warning 'AMR max age masked by Keycloak; verify token renewal in regression.'
+    } elseif ($readAge -ne [string]$amrReferenceMaxAge) {
+        throw 'MFA reference max age not persisted'
+    } else {
+        Write-Host "PASS AMR max age: $($desired.reference)=$readAge seconds" -ForegroundColor Green
+    }
 }
 
 $bff = @((Invoke-RestMethod -Uri "$api/clients?clientId=imaginary-bank-bff" -Headers $headers) | Where-Object { $_.clientId -eq 'imaginary-bank-bff' })
