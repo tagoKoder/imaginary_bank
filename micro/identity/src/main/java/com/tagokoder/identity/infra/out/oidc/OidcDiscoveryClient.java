@@ -63,7 +63,7 @@ public class OidcDiscoveryClient {
           .doOnError(e -> log.error("OIDC_DISCOVERY failed url={} err={}", wellKnown, e.toString()))
           .block();
 
-      if (cfg == null || cfg.issuer() == null || cfg.authorization_endpoint() == null || cfg.token_endpoint() == null) {
+      if (cfg == null || cfg.issuer() == null || !cfg.issuer().equals(issuer) || cfg.authorization_endpoint() == null || cfg.token_endpoint() == null || cfg.jwks_uri() == null) {
         throw new IllegalStateException("OIDC discovery returned incomplete metadata");
       }
 
@@ -84,7 +84,7 @@ public class OidcDiscoveryClient {
       log.error("OIDC_DISCOVERY exception: {}", e.toString(), e);
 
       // fallback a tu config estática (ProviderMetadata.fromStatic)
-      if (canFallbackStatic) {
+      if (canFallbackStatic && !props.isDiscoveryEnabled()) {
         ProviderMetadata meta = ProviderMetadata.fromStatic(props);
         cache.set(meta);
         log.warn("OIDC_DISCOVERY fallback STATIC issuer={} auth={}", meta.issuer(), meta.authorization_endpoint());

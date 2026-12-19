@@ -30,9 +30,12 @@ public final class AccountsGrpcValidators {
   }
 
   public static GetAccountByNumberUseCase.Command toGetByNumberCommand(GetAccountByNumberRequest req) {
-    String acct = requireAccountNumber12(req.getAccountNumber(), "account_number");
-    boolean includeInactive = req.hasIncludeInactive() && req.getIncludeInactive().getValue();
-    return new GetAccountByNumberUseCase.Command(acct, includeInactive);
+    String acct = req.getAccountNumber();
+    if (!acct.matches("^[0-9]{12}$") ||
+        (req.hasIncludeInactive() && req.getIncludeInactive().getValue())) {
+      throw invalid("Invalid recipient lookup");
+    }
+    return new GetAccountByNumberUseCase.Command(acct, false);
   }
 
   /** PUBLIC CreateAccount: self-only + NO bono */

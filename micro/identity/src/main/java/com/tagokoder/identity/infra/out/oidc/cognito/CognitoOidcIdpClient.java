@@ -46,7 +46,7 @@ public class CognitoOidcIdpClient implements OidcIdpClientPort {
         .build()
         .encode()
         .toUriString();
-        log.info("Generated OIDC authorization URL: {}", url);
+        log.debug("Generated OIDC authorization request for provider={}", props.getProvider());
         return url;
     }
 

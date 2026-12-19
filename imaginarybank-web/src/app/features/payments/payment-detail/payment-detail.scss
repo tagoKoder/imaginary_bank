@@ -1,0 +1,6 @@
+.payment-page { max-width: 760px; margin: 0 auto; }
+.error { color: #b91c1c; }
+.ok { color: #15803d; }
+dl { display: grid; grid-template-columns: 1fr 2fr; gap: .75rem; overflow-wrap: anywhere; }
+dt { font-weight: 600; }
+.actions { display: flex; align-items: center; gap: 1.2rem; margin-top: 1.5rem; }

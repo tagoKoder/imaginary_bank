@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +19,7 @@ import com.tagokoder.account.domain.port.out.OpeningBonusRepositoryPort;
 @Service
 public class AccountOpeningService implements OpenAccountWithOpeningBonusUseCase {
 
+    private static final Logger log=LoggerFactory.getLogger(AccountOpeningService.class);
     private static final BigDecimal OPENING_BONUS = new BigDecimal("50.00");
     private static final String BONUS_REASON = "registration_bonus";
     private static final String BONUS_EXTERNAL_REF = "bonus:registration";
@@ -105,7 +108,10 @@ public class AccountOpeningService implements OpenAccountWithOpeningBonusUseCase
     }
 
     // 3) Postear bono en Ledger (idempotente por bonusKey)
-    String journalId = ledger.creditAccountSystem(
+    log.info("BONUS_OPENING stage=ledger_request");
+    String journalId;
+    try {
+    journalId = ledger.creditAccountSystem(
         bonusKey,
         accountId,
         currency,
@@ -113,6 +119,11 @@ public class AccountOpeningService implements OpenAccountWithOpeningBonusUseCase
         c.externalRef(),
         BONUS_REASON
     );
+    } catch (RuntimeException exception) {
+        log.warn("BONUS_OPENING stage=ledger_failed errorType={}",exception.getClass().getSimpleName());
+        throw exception;
+    }
+    log.info("BONUS_OPENING stage=ledger_confirmed journal={}",UUID.fromString(journalId));
 
     // 4) Completar PENDING→COMPLETED (solo 1 gana)
     boolean transitioned = openingBonusRepo.completeIfPending(bonusKey, accountId, journalId);
@@ -124,6 +135,7 @@ public class AccountOpeningService implements OpenAccountWithOpeningBonusUseCase
             throw new IllegalStateException("Bonus completion conflict");
         }
     }
+    log.info("BONUS_OPENING stage=grant_completed journal={}",UUID.fromString(journalId));
     // El saldo se actualizara solo con eventos contables en la Fase 4.
 
     return new Result(accountId, accountNumber, journalId, "opened");

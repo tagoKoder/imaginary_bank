@@ -1,0 +1,18 @@
+.profile-page { max-width: 1100px; margin: 0 auto; }
+.profile-select {
+  min-height: 42px;
+  padding: .6rem .75rem;
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  color: var(--text-color);
+  background: var(--surface-card);
+}
+.back-link { color: var(--primary-color); text-decoration: none; font-weight: 600; }
+.back-link:hover { text-decoration: underline; }
+.notice {
+  padding: .85rem 1rem;
+  background: var(--surface-ground);
+  border-left: 3px solid var(--primary-color);
+  border-radius: .5rem;
+  line-height: 1.55;
+}

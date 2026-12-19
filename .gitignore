@@ -1,47 +1,110 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
-# Binaries for programs and plugins
+# =========================================
+# Compiled binaries
+# =========================================
+
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
 
-# Test binary, built with `go test -c`
-*.test
+# =========================================
+# Go
+# =========================================
 
-# Code coverage profiles and other test artifacts
+*.test
 *.out
 coverage.*
 *.coverprofile
 profile.cov
 
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
 go.work
 go.work.sum
 
-# env file
-.env
+# =========================================
+# Java / Maven
+# =========================================
 
-# Editor/IDE
-# .idea/
+**/target/
+*.class
+
+# =========================================
+# Node / Angular
+# =========================================
+
+**/node_modules/
+**/.angular/
+**/dist/
+
+# =========================================
+# Environment files
+# =========================================
+
+.env
+.env.*
+!.env.example
+
+**/*.env
+!**/*.env.example
+
+# =========================================
+# Local Keycloak credentials
+# =========================================
+
+infra/local/keycloak/keycloak.env
+infra/local/keycloak/keycloak-db.env
+
+# =========================================
+# Secrets and credentials
+# =========================================
+
+.aws/
+.secrets/
+
+*.pem
+*.key
+*.p12
+*.pfx
+
+# =========================================
+# Editor
+# =========================================
+
 .vscode/
 
-# Ignorar TODO dentro de deploy/observability/data, pero mantener un placeholder
+# =========================================
+# Observability
+# =========================================
+
 deploy/observability/data/**
 !deploy/observability/data/.gitkeep
 
-# Ignorar TODO dentro de deploy/observability/logs, pero mantener un placeholder
 deploy/observability/logs/**
 !deploy/observability/logs/.gitkeep
+
+# =========================================
+# Existing auth deployment
+# =========================================
 
 deploy/auth/.env
 deploy/auth/certs
 deploy/auth/custom-templates
 deploy/auth/media
 
-.aws/
+# =========================================
+# Local artifacts
+# =========================================
+
+*.log
+
+# Credenciales de Keycloak
+infra/local/keycloak/keycloak.env
+infra/local/keycloak/keycloak-db.env
+infra/local/keycloak/generated/
+
+# Variables locales y secretos
+micro/**/.env
+bff/.env
+.secrets/
+
+docs/**

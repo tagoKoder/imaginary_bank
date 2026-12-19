@@ -35,10 +35,17 @@ import bank.accounts.v1.ListAccountsResponse;
 import bank.accounts.v1.PatchAccountLimitsRequest;
 import bank.accounts.v1.PatchAccountLimitsResponse;
 import io.grpc.stub.StreamObserver;
+import io.grpc.Status;
+import com.tagokoder.account.infra.security.context.AuthCtx;
+import com.tagokoder.account.infra.security.grpc.RecipientLookupLimiter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import net.devh.boot.grpc.server.service.GrpcService;
 @GrpcService
 public class AccountsGrpcService extends AccountsServiceGrpc.AccountsServiceImplBase {
 
+    private static final Logger lookupLog = LoggerFactory.getLogger(AccountsGrpcService.class);
+    private final RecipientLookupLimiter lookupLimiter = new RecipientLookupLimiter();
     private final ListAccountsUseCase listAccounts;
     private final GetAccountByNumberUseCase getByNumber;
     private final GetAccountBalancesUseCase getBalances;
@@ -74,6 +81,7 @@ public class AccountsGrpcService extends AccountsServiceGrpc.AccountsServiceImpl
         AccountView.Builder view = AccountView.newBuilder()
         .setId(a.id().toString())
         .setCustomerId(a.customerId().toString())
+        .setAccountNumber(a.accountNumber())
         .setProductType(a.productType())
         .setCurrency(a.currency())
         .setStatus(a.status())
@@ -95,15 +103,32 @@ public class AccountsGrpcService extends AccountsServiceGrpc.AccountsServiceImpl
     @Override
     public void getAccountByNumber(GetAccountByNumberRequest request,
                                 StreamObserver<GetAccountByNumberResponse> responseObserver) {
+        var principal = AuthCtx.PRINCIPAL.get();
+        if (principal == null || principal.customerIdOrNull() == null ||
+            principal.customerIdOrNull().isBlank()) {
+            responseObserver.onError(Status.PERMISSION_DENIED.withDescription("Denied").asRuntimeException());
+            return;
+        }
+        if (!lookupLimiter.tryAcquire(principal.customerIdOrNull())) {
+            lookupLog.info("RECIPIENT_LOOKUP outcome=rate_limited corr_id={}", AuthCtx.CORRELATION_ID.get());
+            responseObserver.onError(Status.RESOURCE_EXHAUSTED.withDescription("Too many requests").asRuntimeException());
+            return;
+        }
         var cmd = toGetByNumberCommand(request);
-        var res = getByNumber.getByNumber(cmd);
-
+        GetAccountByNumberUseCase.Result res;
+        try {
+            res = getByNumber.getByNumber(cmd);
+        } catch (GetAccountByNumberUseCase.RecipientUnavailableException ex) {
+            lookupLog.info("RECIPIENT_LOOKUP outcome=unavailable corr_id={}", AuthCtx.CORRELATION_ID.get());
+            responseObserver.onError(Status.NOT_FOUND.withDescription("Recipient unavailable").asRuntimeException());
+            return;
+        }
+        lookupLog.info("RECIPIENT_LOOKUP outcome=eligible corr_id={}", AuthCtx.CORRELATION_ID.get());
         var a = res.account();
 
         responseObserver.onNext(GetAccountByNumberResponse.newBuilder()
                 .setAccount(AccountLookup.newBuilder()
                         .setAccountId(a.accountId().toString())
-                        .setCustomerId(a.customerId().toString())
                         .setAccountNumber(a.accountNumber())
                         .setDisplayName(a.displayName())
                         .setCurrency(a.currency())

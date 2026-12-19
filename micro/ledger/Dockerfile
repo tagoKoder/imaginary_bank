@@ -3,7 +3,7 @@
 ########################################
 # Build stage
 ########################################
-FROM golang:1.24.4-alpine AS build
+FROM golang:1.26.5-alpine AS build
 RUN apk add --no-cache git ca-certificates
 WORKDIR /src
 

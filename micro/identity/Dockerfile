@@ -1,36 +1,57 @@
+
 # syntax=docker/dockerfile:1
 
 ########################################
-# Build stage (con Maven incluido)
+# Build stage (Maven + Java 25)
 ########################################
 FROM maven:3.9-eclipse-temurin-25 AS build
+
 WORKDIR /workspace
 
-# cache-friendly
+# Copiar pom.xml primero para aprovechar cache
 COPY pom.xml .
-RUN mvn -q -DskipTests dependency:go-offline
 
+# Descargar dependencias desde Maven y GitHub Packages
+RUN --mount=type=cache,target=/root/.m2/repository \
+    --mount=type=secret,id=maven_settings,required=true \
+    --mount=type=secret,id=github_packages_token,env=GITHUB_PACKAGES_TOKEN,required=true \
+    mvn -s /run/secrets/maven_settings -B -DskipTests dependency:go-offline
+
+# Copiar codigo fuente
 COPY src ./src
-# Desactiva plugins que dependan de PowerShell o SO si aplica
-RUN mvn -q -DskipTests -DskipProtos=true package
+
+# Compilar y generar el JAR de Identity
+RUN --mount=type=cache,target=/root/.m2/repository \
+    --mount=type=secret,id=maven_settings,required=true \
+    --mount=type=secret,id=github_packages_token,env=GITHUB_PACKAGES_TOKEN,required=true \
+    mvn -s /run/secrets/maven_settings -B -DskipTests -DskipProtos=true package
 
 ########################################
 # Runtime stage
 ########################################
 FROM eclipse-temurin:25-jre
+
 WORKDIR /app
 
-# root por defecto
+# Instalar gRPC health probe
 ADD https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.28/grpc_health_probe-linux-amd64 /usr/local/bin/grpc_health_probe
+
 RUN chmod +x /usr/local/bin/grpc_health_probe
 
-# Crea usuario NO root con home real
+# Crear usuario sin privilegios
 RUN useradd -m -d /home/appuser -u 10001 appuser
-ENV HOME=/home/appuser
-USER 10001
 
+ENV HOME=/home/appuser
+
+# Copiar JAR compilado
 COPY --from=build /workspace/target/*.jar /app/app.jar
 
+# Permisos para usuario no root
+USER 10001
+
+# Puerto gRPC Identity
 EXPOSE 9091
+
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -Djava.security.egd=file:/dev/./urandom"
-ENTRYPOINT ["java","-jar","/app/app.jar"]
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

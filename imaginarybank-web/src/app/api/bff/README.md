@@ -1,8 +1,8 @@
 # @
 
-API del BFF para canal web (cookie session + CSRF). Onboarding usa flujo presigned S3 (no se suben bytes al BFF).  Convenciones: - Montos: string decimal \"canonical\" (sin notación científica). Ej: \"10.50\" - Idempotencia: header Idempotency-Key en endpoints mutadores con reintentos. - Correlation: el BFF propaga correlation_id a micros y lo devuelve como header. 
+API REST pública del BFF para el canal web de Imaginary Bank. El navegador solo utiliza sesión mediante cookie HttpOnly y protección CSRF; los tokens OAuth/OIDC permanecen en el lado servidor. Las operaciones gRPC se consumen desde el módulo GitHub bank-contracts. Los importes monetarios se representan como cadenas decimales exactas, nunca float/double. La autorización sobre cada recurso se verifica en el microservicio propietario, incluso cuando el BFF realice comprobaciones adicionales. La contabilización y las proyecciones de saldos pueden presentar consistencia eventual. 
 
-The version of the OpenAPI document: 1.0.0
+The version of the OpenAPI document: 1.1.1
 
 ## Building
 

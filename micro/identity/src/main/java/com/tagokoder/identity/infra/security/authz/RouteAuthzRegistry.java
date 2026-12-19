@@ -15,8 +15,12 @@ public class RouteAuthzRegistry {
       // ---- Onboarding (PUBLIC) ----
       Map.entry("bank.identity.v1.OnboardingService/StartRegistration",
           new RouteDef("identity.onboarding.start_registration", true, AuthzMode.PUBLIC, T_REGISTRATION_ID)),
+    Map.entry("bank.identity.v1.OnboardingService/VerifyRegistrationEmail",
+          new RouteDef("identity.onboarding.verify_email",true, AuthzMode.PUBLIC, T_REGISTRATION_ID)),
       Map.entry("bank.identity.v1.OnboardingService/ConfirmRegistrationKyc",
           new RouteDef("identity.onboarding.confirm_kyc", true, AuthzMode.PUBLIC, T_REGISTRATION_ID)),
+    Map.entry("bank.identity.v1.OnboardingService/LinkRegistrationIdentity", new RouteDef(
+        "identity.onboarding.link_identity", true, AuthzMode.AUTHN_ONLY, T_REGISTRATION_ID)),
       Map.entry("bank.identity.v1.OnboardingService/ActivateRegistration",
           new RouteDef("identity.onboarding.activate_registration", true, AuthzMode.AUTHN_ONLY, T_REGISTRATION_ID)),
 

@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -10,7 +10,7 @@
 
 
 /**
- * Actualiza límites diarios de entrada/salida. Campos omitidos o null => no se modifican. 
+ * Actualiza límites diarios. Campo omitido o null: no modificar. Valores como cadenas decimales no negativas (hasta 6 decimales). La implementación actual debe alinearse con esta semántica.
  */
 export interface PatchAccountLimitsHttpRequestDto { 
     /**

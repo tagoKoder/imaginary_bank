@@ -1,168 +1,147 @@
 package com.tagokoder.account.infra.in.sqs;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.UUID;
-
-import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tagokoder.account.domain.port.out.InboxRepositoryPort;
+import com.tagokoder.account.application.service.PaymentTransferStore;
 import com.tagokoder.account.infra.config.AppProps;
-import com.tagokoder.account.infra.out.persistence.jpa.SpringDataAccountBalanceJpa;
-
-import software.amazon.awssdk.services.sqs.SqsClient;
-import software.amazon.awssdk.services.sqs.model.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.services.sqs.SqsClient;
 
 @Service
-//@ConditionalOnProperty(name = "messaging.sqs.enabled", havingValue = "true", matchIfMissing = false)
+@ConditionalOnProperty(prefix="messaging.sqs",name="enabled",havingValue="true",matchIfMissing=false)
 public class LedgerPostedConsumer {
+    private static final Logger log=LoggerFactory.getLogger(LedgerPostedConsumer.class);
+    private final SqsClient sqs;
+    private final AppProps props;
+    private final JdbcTemplate db;
+    private final PaymentTransferStore transfers;
+    private final TransactionTemplate tx;
+    private final ObjectMapper om=new ObjectMapper();
+    private long lastHeartbeat;
 
-  private final SqsClient sqs;
-  private final AppProps props;
-  private final InboxRepositoryPort inbox;
-  private final SpringDataAccountBalanceJpa balances;
-  private final ObjectMapper om = new ObjectMapper();
-  private static final Logger log = LoggerFactory.getLogger(LedgerPostedConsumer.class);
+    public LedgerPostedConsumer(SqsClient sqs, AppProps props, JdbcTemplate db,
+            PaymentTransferStore transfers, PlatformTransactionManager manager) {
+        this.sqs=sqs; this.props=props; this.db=db; this.transfers=transfers;
+        this.tx=new TransactionTemplate(manager);
+        log.info("LEDGER_CONSUMER stage=initialized");
+    }
 
-  public LedgerPostedConsumer(
-    SqsClient sqs,
-    AppProps props,
-    InboxRepositoryPort inbox,
-    SpringDataAccountBalanceJpa balances
-  ) {
-    this.sqs = sqs;
-    this.props = props;
-    this.inbox = inbox;
-    this.balances = balances;
-  }
-
-  @Scheduled(fixedDelayString = "2000")
-  @Transactional
-  public void poll() throws Exception {
-
-    var resp = sqs.receiveMessage(r -> r
-      .queueUrl(props.aws().ledgerEventsQueueUrl())
-      .waitTimeSeconds(20)
-      .maxNumberOfMessages(10)
-    );
-    //log.info("Polling messages resp: "+resp);
-    for (Message m : resp.messages()) {
-      try {
-        LedgerPostedDetail detail = unwrapEventBridgeDetail(m.body());
-        String eventId = (detail.eventId() != null && !detail.eventId().isBlank())
-          ? detail.eventId()
-          : extractEventIdSafe(m.body());
-
-        // idempotencia de consumo
-        boolean canProcess = inbox.tryBegin(eventId, "ledger.journal.posted");
-        if (!canProcess) {
-          sqs.deleteMessage(d -> d.queueUrl(props.aws().ledgerEventsQueueUrl()).receiptHandle(m.receiptHandle()));
-          continue;
+    @Scheduled(fixedDelayString="2000")
+    public void poll() {
+        software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse resp;
+        try {
+            resp=sqs.receiveMessage(r->r.queueUrl(props.aws().ledgerEventsQueueUrl())
+                .waitTimeSeconds(20).maxNumberOfMessages(10));
+        } catch(Exception ex) {
+            log.warn("LEDGER_CONSUMER stage=receive_failed errorType={}",ex.getClass().getSimpleName());
+            return;
         }
-
-        // aplica postings
-        for (Posting p : detail.postings()) {
-          balances.applyDeltas(
-            UUID.fromString(p.accountId()),
-            new BigDecimal(p.dLedger()),
-            new BigDecimal(p.dAvailable()),
-            new BigDecimal(p.dHold())
-          );
+        long now=System.currentTimeMillis();
+        if(!resp.messages().isEmpty() || now-lastHeartbeat>=60000) {
+            log.info("LEDGER_CONSUMER stage=poll_ok count={}",resp.messages().size());
+            lastHeartbeat=now;
         }
-
-        inbox.markProcessed(eventId);
-        sqs.deleteMessage(d -> d.queueUrl(props.aws().ledgerEventsQueueUrl()).receiptHandle(m.receiptHandle()));
-
-      } catch (Exception e) {
-        inbox.markFailedSafe(extractEventIdSafe(m.body()), "ledger.journal.posted", e.toString());
-        log.warn("SQS poll failed: {}", e.toString());
-        throw e; // rollback como pediste
-      }
-    }
-  }
-
-  /**
-   * SQS Body:
-   * - Si viene de SNS subscription, body es el JSON del envelope SNS con field "Message" (string).
-   * - Message contiene el JSON del evento de EventBridge.
-   * - EventBridge tiene field "detail" (objeto o string JSON).
-   */
-  private LedgerPostedDetail unwrapEventBridgeDetail(String sqsBody) throws Exception {
-    JsonNode root = om.readTree(sqsBody);
-
-    // Caso SNS envelope
-    if (root.has("Type") && root.has("Message")) {
-      String msg = root.get("Message").asText();
-      return unwrapFromEventBridge(msg);
-    }
-
-    // Caso directo EventBridge en SQS
-    return unwrapFromEventBridge(sqsBody);
-  }
-
-  private LedgerPostedDetail unwrapFromEventBridge(String eventBridgeJson) throws Exception {
-    JsonNode eb = om.readTree(eventBridgeJson);
-
-    String ebId = eb.has("id") ? eb.get("id").asText(null) : null;
-
-    JsonNode detailNode = eb.get("detail");
-    if (detailNode == null) throw new IllegalArgumentException("EventBridge detail missing");
-
-    // detail puede venir como string
-    JsonNode d = detailNode.isTextual() ? om.readTree(detailNode.asText()) : detailNode;
-
-    String detailEventId = d.has("event_id") ? d.get("event_id").asText(null) : null;
-    String eventId = (detailEventId != null && !detailEventId.isBlank()) ? detailEventId : ebId;
-
-    if (!d.has("postings") || !d.get("postings").isArray()) {
-      throw new IllegalArgumentException("detail.postings missing/invalid");
+        for(var m:resp.messages()) {
+            String stage="envelope";
+            String journalRef="-";
+            try {
+                JsonNode event=unwrap(m.body());
+                if(!"ledger-payments".equals(required(event,"source")) || !"ledger.posted".equals(required(event,"detail-type")))
+                    throw new IllegalArgumentException("Unexpected event envelope");
+                JsonNode detail=event.get("detail");
+                if(detail==null) throw new IllegalArgumentException("Missing detail");
+                if(detail.isTextual()) detail=om.readTree(detail.asText());
+                final JsonNode d=detail;
+                UUID journal=UUID.fromString(required(d,"journal_id"));
+                journalRef=journal.toString();
+                final String eventId=d.hasNonNull("event_id")?required(d,"event_id"):required(event,"id");
+                if(eventId.length()>128) throw new IllegalArgumentException("Invalid event identity");
+                log.info("LEDGER_EVENT stage=received journal={}",journalRef);
+                stage="transaction";
+                String outcome=tx.execute(ignored->process(d,eventId));
+                log.info("LEDGER_EVENT stage=committed journal={} outcome={}",journalRef,outcome);
+                stage="ack";
+                sqs.deleteMessage(r->r.queueUrl(props.aws().ledgerEventsQueueUrl()).receiptHandle(m.receiptHandle()));
+                log.info("LEDGER_EVENT stage=acknowledged journal={}",journalRef);
+            } catch(Exception ex) {
+                log.warn("LEDGER_EVENT stage={} outcome=retry journal={} errorType={}",stage,journalRef,ex.getClass().getSimpleName());
+            }
+        }
     }
 
-    List<Posting> postings = om.readerForListOf(Posting.class).readValue(d.get("postings"));
-
-    return new LedgerPostedDetail(eventId, postings);
-  }
-
-  private String extractEventIdSafe(String sqsBody) {
-    try {
-      JsonNode root = om.readTree(sqsBody);
-      if (root.has("Message")) {
-        JsonNode eb = om.readTree(root.get("Message").asText());
-        if (eb.has("id")) return eb.get("id").asText();
-      }
-      if (root.has("id")) return root.get("id").asText();
-      return null;
-    } catch (Exception ignored) {
-      return null;
+    private String process(JsonNode d,String eventId) {
+        int inserted=db.update("""
+            INSERT INTO inbox_events(event_id,event_type,status) VALUES (?,'ledger.posted','received')
+            ON CONFLICT(event_id) DO NOTHING
+            """,eventId);
+        if(inserted==0) {
+            String state=db.queryForObject("SELECT status FROM inbox_events WHERE event_id=? FOR UPDATE",String.class,eventId);
+            if("processed".equals(state)) return "duplicate_event";
+            // Legacy unprocessed inbox rows can be retried under the same row lock.
+        }
+        String outcome;
+        if(d.has("payment_id")) {
+            UUID payment=UUID.fromString(required(d,"payment_id"));
+            if(!eventId.equals("payment:"+payment) || !payment.equals(UUID.fromString(required(d,"hold_id"))))
+                throw new IllegalArgumentException("Invalid payment event binding");
+            var transfer=new PaymentTransferStore.Transfer(UUID.fromString(required(d,"source_account_id")),
+                UUID.fromString(required(d,"destination_account_id")),payment,required(d,"currency"),
+                new BigDecimal(required(d,"amount")));
+            transfers.settle(transfer,UUID.fromString(required(d,"journal_id")));
+            outcome="payment_settled_or_replayed";
+        } else {
+            // Preserve the existing registration-bonus contract, but do not
+            // accept arbitrary deltas from a non-payment event.
+            if(!"registration_bonus".equals(required(d,"reason")) || !"USD".equals(required(d,"currency")) ||
+                !required(d,"external_ref").startsWith("act:"))
+                throw new IllegalArgumentException("Unsupported non-payment event");
+            JsonNode postings=d.get("postings");
+            if(postings==null || !postings.isArray() || postings.size()!=1) throw new IllegalArgumentException("Invalid bonus postings");
+            JsonNode p=postings.get(0);
+            UUID account=UUID.fromString(required(p,"account_id"));
+            BigDecimal amount=new BigDecimal(required(p,"d_ledger"));
+            if(amount.compareTo(new BigDecimal("50.00"))!=0 || amount.compareTo(new BigDecimal(required(p,"d_available")))!=0 ||
+                new BigDecimal(required(p,"d_hold")).signum()!=0) throw new IllegalArgumentException("Invalid bonus amount");
+            UUID journal=UUID.fromString(required(d,"journal_id"));
+            // Claim must refer to a known onboarding grant for this account.
+            Integer matching=db.queryForObject("""
+                SELECT count(*) FROM account_opening_bonus_grants
+                WHERE account_id=? AND amount=50 AND currency='USD'
+                AND status='COMPLETED' AND journal_id=?
+                """,Integer.class,account,journal.toString());
+            if(matching!=1) {
+                log.warn("BONUS_PROJECTION stage=grant_not_ready journal={}",journal);
+                throw new IllegalStateException("Unmatched or pending bonus grant");
+            }
+            // New deliveries have stable event IDs; also dedupe a producer retry
+            // for legacy bonus events by journal. Existing balances are not replayed.
+            int claimed=db.update("INSERT INTO ledger_bonus_settlements(journal_id) VALUES (?) ON CONFLICT DO NOTHING",journal);
+            if(claimed==1 && db.update("UPDATE account_balances SET ledger=ledger+?,available=available+? WHERE account_id=?",
+                amount,amount,account)!=1) throw new IllegalStateException("Bonus balance missing");
+            outcome=claimed==1?"bonus_applied":"duplicate_journal";
+        }
+        if(db.update("UPDATE inbox_events SET status='processed',processed_at=now(),error=NULL WHERE event_id=?",eventId)!=1)
+            throw new IllegalStateException("Inbox state missing");
+        return outcome;
     }
-  }
 
-  // DTOs mínimos
-  public record LedgerPostedDetail(String eventId, List<Posting> postings) {}
-
-  public static class Posting {
-    private String account_id;
-    private String d_ledger;
-    private String d_available;
-    private String d_hold;
-
-    public String accountId() { return account_id; }
-    public String dLedger() { return d_ledger; }
-    public String dAvailable() { return d_available; }
-    public String dHold() { return d_hold; }
-
-    // setters para Jackson
-    public void setAccount_id(String v) { this.account_id = v; }
-    public void setD_ledger(String v) { this.d_ledger = v; }
-    public void setD_available(String v) { this.d_available = v; }
-    public void setD_hold(String v) { this.d_hold = v; }
-  }
+    private JsonNode unwrap(String body) throws Exception {
+        JsonNode root=om.readTree(body);
+        if(root.has("Type") && root.has("Message")) return om.readTree(root.get("Message").asText());
+        return root;
+    }
+    private static String required(JsonNode n,String field) {
+        JsonNode value=n.get(field);
+        if(value==null || !value.isTextual() || value.asText().isBlank()) throw new IllegalArgumentException("Invalid event field");
+        return value.asText();
+    }
 }

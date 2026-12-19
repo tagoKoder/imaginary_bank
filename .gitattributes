@@ -1,0 +1,9 @@
+# Linux initialization scripts
+*.sh text eol=lf
+
+# Docker Compose configuration
+*.yaml text eol=lf
+*.yml text eol=lf
+
+# PowerShell scripts
+*.ps1 text eol=crlf

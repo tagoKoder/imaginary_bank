@@ -1,319 +1,155 @@
 <div class="home p-4">
-  <!-- (Opcional pero recomendado para ver toasts) -->
   <p-toast></p-toast>
 
-  <!-- Top bar -->
-  <div class="home__top flex align-items-center justify-content-between mb-4">
-    <div class="flex flex-column gap-1">
+  <div class="home__top flex align-items-center justify-content-between mb-4 gap-3 flex-wrap">
+    <div>
       <div class="home__brand">ImaginaryBank</div>
-      <div class="text-600 text-sm">
-        Bienvenido,
-        <span class="font-medium">{{ maskId((session$ | async)?.customer_id) }}</span>
-      </div>
+      <div class="text-600 text-sm">Cliente: {{ maskId((session$ | async)?.customer_id) }}</div>
     </div>
+    <div class="flex align-items-center gap-2 flex-wrap">
 
-    <div class="flex align-items-center gap-2">
-      <p-tag
-        [value]="(session$ | async)?.user_status || 'unknown'"
-        [severity]="(session$ | async)?.user_status === 'active' ? 'success' : 'warn'">
-      </p-tag>
+      <ng-container *ngIf="session$ | async as session">
 
-      <button
-        pButton
-        type="button"
-        class="p-button-outlined"
-        icon="pi pi-sign-out"
-        label="Cerrar sesión"
-        (click)="logout()">
-      </button>
+        <p-tag
+          [value]="session.customer_id ? 'CLIENTE ACTIVO' : 'ACTIVACIÓN PENDIENTE'"
+          [severity]="session.customer_id ? 'success' : 'warn'">
+        </p-tag>
+
+      </ng-container>
+
+      <button pButton type="button" class="p-button-outlined" icon="pi pi-user"
+              label="Mi perfil" (click)="openProfile()"></button>
+      <button pButton type="button" class="p-button-outlined" icon="pi pi-refresh"
+              label="Actualizar" (click)="refreshDashboard()"></button>
+      <button pButton type="button" class="p-button-outlined" icon="pi pi-sign-out"
+              label="Cerrar sesión" (click)="logout()"></button>
     </div>
   </div>
 
   <div class="grid">
-    <!-- Left: Accounts -->
     <div class="col-12 lg:col-7">
       <p-card header="Tus cuentas" styleClass="card-soft">
-        <ng-container *ngIf="(accounts$ | async) as accRes; else loadingAcc">
-          <ng-container *ngIf="(accRes.accounts || []).length > 0; else emptyAcc">
+        <div
+          *ngIf="(session$ | async)?.customer_id == null"
+          class="p-3 mb-3 border-round surface-100">
 
-            <!-- Carousel -->
-            <p-carousel
-              [value]="(accountsCache.length ? accountsCache : accRes.accounts)"
-              [numVisible]="1"
-              [numScroll]="1"
-              [circular]="true"
-              [showIndicators]="false"
-              [showNavigators]="false"
-              (onPage)="onCarouselPage($event)"
-              styleClass="accounts-carousel">
-              <ng-template let-a pTemplate="item">
+          <h3 class="mt-0">Activación bancaria pendiente</h3>
+          <a
+            routerLink="/activate"
+            class="p-button p-component mt-3">
+            Completar activación bancaria
+          </a>
+          <p class="mb-0">
+            Tu identidad está autenticada en Keycloak.
+            Para acceder a tus cuentas necesitamos completar
+            la vinculación de tu registro y activar tu perfil bancario.
+          </p>
+
+        </div>
+        <ng-container *ngIf="accounts$ | async as overview; else loadingAccounts">
+          <ng-container *ngIf="overview.accounts.length > 0; else noAccounts">
+            <p-carousel [value]="overview.accounts" [numVisible]="1" [numScroll]="1"
+                        [circular]="true" [page]="carouselIndex" [showIndicators]="false" [showNavigators]="false"
+                        (onPage)="onCarouselPage($event)" styleClass="accounts-carousel">
+              <ng-template pTemplate="item" let-account>
                 <div class="account-hero">
-                  <div class="flex justify-content-between align-items-start">
-                    <div class="flex flex-column gap-1">
-                      <div class="account-hero__title">{{ a.product_type }} · {{ a.currency }}</div>
-                      <div class="text-600 text-sm">ID: {{ maskId(a.id) }}</div>
-                      <div class="mt-2">
-                        <p-tag [value]="a.status" [severity]="a.status === 'active' ? 'success' : 'warn'"></p-tag>
-                      </div>
+                  <div class="flex justify-content-between gap-3 flex-wrap">
+                    <div>
+                      <div class="account-hero__title">{{ account.product_type }} · {{ account.currency }}</div>
+                      <div class="text-600 text-sm">Cuenta {{ maskAccountNumber(account.account_number) }}</div>
+                      <p-tag [value]="account.status"
+                             [severity]="account.status === 'active' ? 'success' : 'warn'"></p-tag>
                     </div>
-
                     <div class="text-right">
                       <div class="text-600 text-sm">Disponible</div>
-                      <div class="account-hero__money">
-                        {{ formatMoney(a.balances?.available, a.currency) }}
-                      </div>
-
-                      <div class="mt-2 text-600 text-sm">Ledger / Hold</div>
-                      <div class="text-sm">
-                        {{ formatMoney(a.balances?.ledger, a.currency) }}
-                        <span class="text-500">/</span>
-                        {{ formatMoney(a.balances?.hold, a.currency) }}
-                      </div>
+                      <div class="account-hero__money">{{ formatMoney(account.balances.available, account.currency) }}</div>
+                      <div class="text-600 text-sm mt-2">Saldo contable / Retenido</div>
+                      <div class="text-sm">{{ formatMoney(account.balances.ledger, account.currency) }} / {{ formatMoney(account.balances.hold, account.currency) }}</div>
                     </div>
                   </div>
                 </div>
               </ng-template>
             </p-carousel>
 
-            <!-- Controls -->
             <div class="flex align-items-center justify-content-between mt-3 gap-2 flex-wrap">
               <div class="flex align-items-center gap-2">
-                <button
-                  pButton
-                  type="button"
-                  icon="pi pi-angle-left"
-                  class="p-button-text"
-                  (click)="prevAccount()">
-                </button>
-
-                <div class="text-600 text-sm">Cuenta activa:</div>
-
-                <!-- ✅ Reemplazo de p-dropdown por select nativo -->
-                <select
-                  class="bank-select"
-                  [(ngModel)]="selectedAccountId"
-                  (change)="onSelectAccountChange()">
-                  <option
-                    *ngFor="let a of (accountsCache.length ? accountsCache : accRes.accounts)"
-                    [value]="a.id">
-                    {{ a.product_type }} · {{ a.currency }} · {{ maskId(a.id) }}
+                <button pButton type="button" icon="pi pi-angle-left" class="p-button-text"
+                        aria-label="Cuenta anterior" (click)="prevAccount()"></button>
+                <select class="bank-select" aria-label="Seleccionar cuenta"
+                        [(ngModel)]="selectedAccountId" (change)="onSelectAccountChange()">
+                  <option *ngFor="let account of overview.accounts" [value]="account.id">
+                    {{ account.product_type }} · {{ maskAccountNumber(account.account_number) }} · {{ account.currency }}
                   </option>
                 </select>
-
-                <button
-                  pButton
-                  type="button"
-                  icon="pi pi-angle-right"
-                  class="p-button-text"
-                  (click)="nextAccount()">
-                </button>
+                <button pButton type="button" icon="pi pi-angle-right" class="p-button-text"
+                        aria-label="Cuenta siguiente" (click)="nextAccount()"></button>
               </div>
-
               <div class="flex align-items-center gap-2 flex-wrap">
                 <button
                   pButton
                   type="button"
+                  class="w-full"
                   icon="pi pi-send"
-                  label="Transferir"
+                  label="Nueva transferencia"
+                  [disabled]="!(session$ | async)?.customer_id || !selectedAccountId"
                   (click)="openTransfer()">
                 </button>
-
-                <button
-                  pButton
-                  type="button"
-                  class="p-button-outlined"
-                  icon="pi pi-history"
-                  label="Ver movimientos"
-                  (click)="scrollToMovements()">
-                </button>
+                <button pButton type="button" class="p-button-outlined" icon="pi pi-sliders-h"
+                        label="Límites" [disabled]="!selectedAccountId"
+                        (click)="openAccountLimits()"></button>
+                <button pButton type="button" class="p-button-outlined" icon="pi pi-history"
+                        label="Todos los movimientos" (click)="openStatement()"></button>
               </div>
             </div>
 
-            <!-- ✅ Reemplazo de accordion por bloque simple -->
-            <div class="mt-3">
-              <p-card header="Detalles de sesión (técnico)" styleClass="card-soft">
-                <div class="grid">
-                  <div class="col-12 md:col-6">
-                    <div class="text-600 text-sm">OIDC Subject</div>
-                    <div class="font-medium">{{ maskId((session$ | async)?.subject_id_oidc) }}</div>
-                  </div>
-                  <div class="col-12 md:col-6">
-                    <div class="text-600 text-sm">Customer</div>
-                    <div class="font-medium">{{ maskId((session$ | async)?.customer_id) }}</div>
-                  </div>
-                  <div class="col-12">
-                    <div class="text-600 text-sm">Roles</div>
-                    <div class="font-medium">{{ ((session$ | async)?.roles || []).join(', ') || '-' }}</div>
-                  </div>
-                </div>
-              </p-card>
+            <div class="mt-3 text-600 text-sm">
+              Los saldos pueden actualizarse después de la confirmación contable de una operación.
             </div>
-
+            <p-card header="Detalles de sesión (demo técnico)" styleClass="card-soft mt-3">
+              <div class="grid">
+                <div class="col-12 md:col-6"><div class="text-600 text-sm">OIDC Subject</div>{{ maskId((session$ | async)?.subject_id_oidc) }}</div>
+                <div class="col-12 md:col-6"><div class="text-600 text-sm">Customer</div>{{ maskId((session$ | async)?.customer_id) }}</div>
+                <div class="col-12"><div class="text-600 text-sm">Roles</div>{{ ((session$ | async)?.roles || []).join(', ') || '-' }}</div>
+              </div>
+            </p-card>
           </ng-container>
         </ng-container>
-
-        <ng-template #loadingAcc>
-          <div class="grid">
-            <div class="col-12">
-              <p-skeleton height="10rem"></p-skeleton>
-            </div>
-            <div class="col-12">
-              <p-skeleton height="2.5rem"></p-skeleton>
-            </div>
-          </div>
-        </ng-template>
-
-        <ng-template #emptyAcc>
-          <div class="empty">
-            <i class="pi pi-wallet empty__icon"></i>
-            <div class="empty__title">Aún no tienes cuentas</div>
-            <div class="empty__text">Cuando se creen tus productos, aquí verás tus saldos y acciones.</div>
-          </div>
+        <ng-template #loadingAccounts><p-skeleton height="12rem"></p-skeleton></ng-template>
+        <ng-template #noAccounts>
+          <div class="empty"><i class="pi pi-wallet empty__icon"></i><div class="empty__title">Aún no tienes cuentas</div></div>
         </ng-template>
       </p-card>
     </div>
 
-    <!-- Right: Movements -->
     <div class="col-12 lg:col-5" id="movements">
       <p-card header="Movimientos recientes" styleClass="card-soft">
-        <ng-container *ngIf="recentTx.length > 0; else emptyTx">
-          <p-table [value]="recentTx" [paginator]="false" responsiveLayout="scroll">
-            <ng-template pTemplate="header">
-              <tr>
-                <th>Fecha</th>
-                <th>Tipo</th>
-                <th>Monto</th>
-                <th>Estado</th>
-              </tr>
-            </ng-template>
-            <ng-template pTemplate="body" let-t>
-              <tr>
-                <td>{{ t.when | date:'short' }}</td>
-                <td>{{ t.type }}</td>
-                <td>{{ formatMoney(t.amount, t.currency) }}</td>
-                <td>
-                  <p-tag [value]="t.status" [severity]="t.status === 'posted' ? 'success' : 'warn'"></p-tag>
-                </td>
-              </tr>
-            </ng-template>
-          </p-table>
-        </ng-container>
-
-        <ng-template #emptyTx>
-          <div class="empty">
-            <i class="pi pi-calendar empty__icon"></i>
-            <div class="empty__title">Sin movimientos</div>
-            <div class="empty__text">
-              Cuando realices transferencias o recibas abonos, aparecerán aquí.
-            </div>
-          </div>
-        </ng-template>
-      </p-card>
-
-      <p-card header="Acciones esenciales" styleClass="card-soft mt-3">
-        <div class="grid">
-          <div class="col-12">
-            <button
-              pButton
-              type="button"
-              class="w-full"
-              icon="pi pi-send"
-              label="Nueva transferencia"
-              (click)="openTransfer()">
-            </button>
-          </div>
-          <div class="col-12">
-            <button
-              pButton
-              type="button"
-              class="p-button-outlined w-full"
-              icon="pi pi-file"
-              label="Estado de cuenta (próx.)"
-              (click)="toastInfo('Próximamente', 'Estado de cuenta aún no está habilitado en el demo.')">
-            </button>
-          </div>
+        <p *ngIf="loadingStatement" role="status">Cargando movimientos...</p>
+        <p *ngIf="statementError" role="alert" class="text-red-500">{{ statementError }}</p>
+        <p-table *ngIf="!loadingStatement && recentTx.length" [value]="recentTx" responsiveLayout="scroll">
+          <ng-template pTemplate="header"><tr><th>Fecha</th><th>Descripción</th><th>Importe</th></tr></ng-template>
+          <ng-template pTemplate="body" let-t>
+            <tr>
+              <td>{{ t.bookedAt | date:'short' }}</td>
+              <td>{{ t.memo || t.counterparty || t.kind }} <small class="block text-600">{{ t.direction === 'credit' ? 'Abono' : 'Cargo' }}</small></td>
+              <td class="text-right" [class.text-red-500]="t.direction === 'debit'">
+                {{ t.direction === 'debit' ? '−' : '+' }}{{ formatMoney(t.amount, t.currency) }}
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+        <div *ngIf="!loadingStatement && !statementError && !recentTx.length" class="empty">
+          <i class="pi pi-calendar empty__icon"></i><div class="empty__title">Sin movimientos recientes</div>
         </div>
+        <div class="mt-3">
+          <button pButton type="button" class="p-button-outlined w-full" icon="pi pi-file"
+                  label="Ver estado de cuenta completo" [disabled]="!selectedAccountId"
+                  (click)="openStatement()"></button>
+        </div>
+      </p-card>
+      <p-card header="Acciones esenciales" styleClass="card-soft mt-3">
+        <button pButton type="button" class="w-full" icon="pi pi-send"
+                label="Nueva transferencia" (click)="openTransfer()"></button>
       </p-card>
     </div>
   </div>
-
-  <!-- Transfer dialog -->
-  <p-dialog
-    header="Transferencia"
-    [(visible)]="transferOpen"
-    [modal]="true"
-    [draggable]="false"
-    [resizable]="false"
-    [style]="{ width: '560px' }"
-    [breakpoints]="{ '960px': '95vw' }">
-
-    <div class="grid" *ngIf="accountsCache.length">
-      <div class="col-12">
-        <div class="text-600 text-sm mb-1">Desde</div>
-
-        <!-- ✅ select nativo -->
-        <select class="bank-select w-full" [(ngModel)]="transferFromId">
-          <option *ngFor="let a of accountsCache" [value]="a.id">
-            {{ a.product_type }} · {{ a.currency }} · Disp: {{ formatMoney(a.balances.available, a.currency) }}
-          </option>
-        </select>
-      </div>
-
-      <div class="col-12">
-        <div class="text-600 text-sm mb-1">Hacia</div>
-
-        <!-- ✅ select nativo -->
-        <select class="bank-select w-full" [(ngModel)]="transferToId">
-          <option *ngFor="let a of accountsCache" [value]="a.id">
-            {{ a.product_type }} · {{ a.currency }} · {{ maskId(a.id) }}
-          </option>
-        </select>
-
-        <div class="text-500 text-xs mt-1">
-          (Por ahora: transferencias entre tus propias cuentas)
-        </div>
-      </div>
-
-      <div class="col-12 md:col-6">
-        <div class="text-600 text-sm mb-1">Monto</div>
-        <p-inputNumber
-          [(ngModel)]="transferAmount"
-          [min]="0.01"
-          [maxFractionDigits]="2"
-          inputStyleClass="w-full"
-          styleClass="w-full">
-        </p-inputNumber>
-      </div>
-
-      <div class="col-12 md:col-6">
-        <div class="text-600 text-sm mb-1">Referencia</div>
-        <input pInputText class="w-full" [(ngModel)]="transferMemo" placeholder="Opcional" />
-      </div>
-
-      <div class="col-12">
-        <p-divider></p-divider>
-        <div class="flex justify-content-end gap-2">
-          <button pButton type="button" class="p-button-text" label="Cancelar" (click)="transferOpen=false"></button>
-          <button
-            pButton
-            type="button"
-            icon="pi pi-check"
-            label="Enviar"
-            [disabled]="!canSubmitTransfer()"
-            (click)="submitTransfer()">
-          </button>
-        </div>
-
-        <div class="text-500 text-xs mt-2">
-          Seguridad: el frontend no maneja JWT; el BFF valida sesión/csrf y ejecuta la operación.
-        </div>
-      </div>
-    </div>
-
-    <div *ngIf="!accountsCache.length" class="empty">
-      <i class="pi pi-wallet empty__icon"></i>
-      <div class="empty__title">No hay cuentas</div>
-      <div class="empty__text">Necesitas al menos una cuenta para transferir.</div>
-    </div>
-  </p-dialog>
 </div>

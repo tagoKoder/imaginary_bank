@@ -32,6 +32,7 @@ public class AccountResourceTemplates {
 
   public Resolved resolve(String template, String route, Object request, PrincipalData principal) {
     return switch (template) {
+      case RouteAuthzRegistry.T_RECIPIENT_LOOKUP -> recipientLookup(route);
       case RouteAuthzRegistry.T_ACCOUNTS_OF_SELF -> accountsOfSelf(principal);
       case RouteAuthzRegistry.T_ACCOUNT_BY_ID    -> accountById(request);
       case RouteAuthzRegistry.T_ACCOUNT_CREATE   -> accountCreate(request, principal);
@@ -44,6 +45,18 @@ public class AccountResourceTemplates {
   }
 
   // ---- Template implementations ----
+
+  // Capability resource, not the recipient account. No database lookup before authorization.
+  private Resolved recipientLookup(String route) {
+    if (!RouteAuthzRegistry.RECIPIENT_LOOKUP_ROUTE.equals(route)) {
+      throw new IllegalArgumentException("unexpected lookup route");
+    }
+    var id = EntityIdentifier.builder()
+        .entityType("ImaginaryBank::RecipientLookup")
+        .entityId("internal-transfer").build();
+    return new Resolved(EntityItem.builder().identifier(id).attributes(Map.of()).build(),
+        List.of(), Map.of());
+  }
 
   private Resolved accountsOfSelf(PrincipalData principal) {
     String cid = principal.customerId();

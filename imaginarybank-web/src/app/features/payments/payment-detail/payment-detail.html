@@ -1,0 +1,23 @@
+<div class="payment-page p-4">
+  <p-card header="Estado de transferencia">
+    <p *ngIf="loading">Consultando el estado del pago…</p>
+    <p *ngIf="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
+    <ng-container *ngIf="payment as p">
+      <h2 [class.ok]="status === 'posted'" [class.error]="status === 'failed'">{{ p.status }}</h2>
+      <p *ngIf="status === 'processing'">El pago sigue en proceso. No vuelvas a enviarlo.</p>
+      <p *ngIf="status === 'posted'">El pago se ha contabilizado. La proyección del saldo puede tardar en actualizarse.</p>
+      <p *ngIf="status === 'failed'">Payments reportó que esta operación falló. Verifica movimientos antes de repetirla.</p>
+      <dl>
+        <dt>Identificador del pago</dt><dd>{{ p.payment_id }}</dd>
+        <dt>Importe</dt><dd>{{ p.amount }} {{ p.currency }}</dd>
+        <dt>Fecha de creación</dt><dd>{{ p.created_at | date:'medium' }}</dd>
+      </dl>
+      <h3>Etapas</h3>
+      <ul><li *ngFor="let step of p.steps">{{ step.step }} — {{ step.state }}</li></ul>
+    </ng-container>
+    <div class="actions">
+      <a routerLink="/home">Volver al inicio</a>
+      <button pButton type="button" label="Consultar de nuevo" *ngIf="!polling" (click)="startPolling()"></button>
+    </div>
+  </p-card>
+</div>

@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -9,6 +9,9 @@
  */
 
 
+/**
+ * La activación se identifica establemente con activation_ref. El bono promocional demo se otorga una sola vez por cliente; el saldo puede reflejarlo después de procesar el evento contable.
+ */
 export interface ActivateResponseDto { 
     customer_id: string;
     account_id: string;

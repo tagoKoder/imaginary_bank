@@ -1,13 +1,19 @@
+// bff\internal\client\grpc\identity.go
 package grpc
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
-	identityv1 "github.com/tagoKoder/bff/internal/client/gen/protobuf/bank/identity/v1"
+	"errors"
+
+	identityv1 "github.com/tagoKoder/bank-contracts/gen/go/bank/identity/v1"
 	"github.com/tagoKoder/bff/internal/client/ports"
+	"github.com/tagoKoder/bff/internal/security"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 )
 
 var _ ports.IdentityPort = (*IdentityClient)(nil)
@@ -28,7 +34,11 @@ func NewIdentityClient(conn *grpc.ClientConn) *IdentityClient {
 
 func (c *IdentityClient) StartOidcLogin(ctx context.Context, in ports.StartOidcLoginInput) (ports.StartOidcLoginOutput, error) {
 
-	res, err := c.oidc.StartOidcLogin(ctx, &identityv1.StartOidcLoginRequest{
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+
+	defer cancel()
+
+	res, err := c.oidc.StartOidcLogin(ctx2, &identityv1.StartOidcLoginRequest{
 		Channel:            in.Channel,
 		RedirectAfterLogin: in.RedirectAfterLogin,
 	})
@@ -40,7 +50,11 @@ func (c *IdentityClient) StartOidcLogin(ctx context.Context, in ports.StartOidcL
 
 func (c *IdentityClient) CompleteOidcLogin(ctx context.Context, in ports.CompleteOidcLoginInput) (ports.CompleteOidcLoginOutput, error) {
 
-	res, err := c.oidc.CompleteOidcLogin(ctx, &identityv1.CompleteOidcLoginRequest{
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+
+	defer cancel()
+
+	res, err := c.oidc.CompleteOidcLogin(ctx2, &identityv1.CompleteOidcLoginRequest{
 		Code:      in.Code,
 		State:     in.State,
 		Ip:        in.IP,
@@ -71,7 +85,11 @@ func (c *IdentityClient) RefreshSession(ctx context.Context, in ports.RefreshSes
 	//ctx2, cancel := context.WithTimeout(ctx, c.timeout)
 	//defer cancel()
 
-	res, err := c.oidc.RefreshSession(ctx, &identityv1.RefreshSessionRequest{
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+
+	defer cancel()
+
+	res, err := c.oidc.RefreshSession(ctx2, &identityv1.RefreshSessionRequest{
 		SessionId: in.SessionID,
 		Ip:        in.IP,
 		UserAgent: in.UserAgent,
@@ -90,7 +108,11 @@ func (c *IdentityClient) RefreshSession(ctx context.Context, in ports.RefreshSes
 
 func (c *IdentityClient) LogoutSession(ctx context.Context, in ports.LogoutSessionInput) (ports.LogoutSessionOutput, error) {
 
-	res, err := c.oidc.LogoutSession(ctx, &identityv1.LogoutSessionRequest{SessionId: in.SessionID})
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+
+	defer cancel()
+
+	res, err := c.oidc.LogoutSession(ctx2, &identityv1.LogoutSessionRequest{SessionId: in.SessionID})
 	if err != nil {
 		return ports.LogoutSessionOutput{}, err
 	}
@@ -99,7 +121,11 @@ func (c *IdentityClient) LogoutSession(ctx context.Context, in ports.LogoutSessi
 
 func (c *IdentityClient) GetSessionInfo(ctx context.Context, in ports.GetSessionInfoInput) (ports.GetSessionInfoOutput, error) {
 
-	res, err := c.oidc.GetSessionInfo(ctx, &identityv1.GetSessionInfoRequest{
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+
+	defer cancel()
+
+	res, err := c.oidc.GetSessionInfo(ctx2, &identityv1.GetSessionInfoRequest{
 		SessionId: in.SessionID,
 		Ip:        in.IP,
 		UserAgent: in.UserAgent,
@@ -145,7 +171,11 @@ func (c *IdentityClient) StartRegistration(ctx context.Context, in ports.StartRe
 		SelfieContentType:   strings.TrimSpace(in.SelfieContentType),
 	}
 
-	res, err := c.onboarding.StartRegistration(ctx, req)
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+
+	defer cancel()
+
+	res, err := c.onboarding.StartRegistration(ctx2, req)
 	if err != nil {
 		return ports.StartRegistrationOutput{}, err
 	}
@@ -174,10 +204,38 @@ func (c *IdentityClient) StartRegistration(ctx context.Context, in ports.StartRe
 	}
 
 	return ports.StartRegistrationOutput{
-		RegistrationID:   res.RegistrationId,
-		State:            mapRegStateOut(res.State),
-		CreatedAtRFC3339: created,
-		Uploads:          uploads,
+		RegistrationID:    res.RegistrationId,
+		RegistrationToken: res.RegistrationToken,
+		State:             mapRegStateOut(res.State),
+		CreatedAtRFC3339:  created,
+		Uploads:           uploads,
+	}, nil
+}
+
+func (c *IdentityClient) VerifyRegistrationEmail(
+	ctx context.Context,
+	in ports.VerifyRegistrationEmailInput,
+) (ports.VerifyRegistrationEmailOutput, error) {
+
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	res, err := c.onboarding.VerifyRegistrationEmail(
+		ctx2,
+		&identityv1.VerifyRegistrationEmailRequest{
+			RegistrationId:    in.RegistrationID,
+			RegistrationToken: in.RegistrationToken,
+			OtpCode:           in.OTPCode,
+		},
+	)
+
+	if err != nil {
+		return ports.VerifyRegistrationEmailOutput{}, err
+	}
+
+	return ports.VerifyRegistrationEmailOutput{
+		RegistrationID: res.RegistrationId,
+		Verified:       res.Verified,
 	}, nil
 }
 
@@ -195,10 +253,15 @@ func (c *IdentityClient) ConfirmRegistrationKyc(ctx context.Context, in ports.Co
 		})
 	}
 
-	res, err := c.onboarding.ConfirmRegistrationKyc(ctx, &identityv1.ConfirmRegistrationKycRequest{
-		RegistrationId: in.RegistrationID,
-		Objects:        objs,
-		Channel:        in.Channel,
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+
+	defer cancel()
+
+	res, err := c.onboarding.ConfirmRegistrationKyc(ctx2, &identityv1.ConfirmRegistrationKycRequest{
+		RegistrationId:    in.RegistrationID,
+		RegistrationToken: in.RegistrationToken,
+		Objects:           objs,
+		Channel:           in.Channel,
 	})
 	if err != nil {
 		return ports.ConfirmRegistrationKycOutput{}, err
@@ -228,27 +291,131 @@ func (c *IdentityClient) ConfirmRegistrationKyc(ctx context.Context, in ports.Co
 	}, nil
 }
 
-func (c *IdentityClient) ActivateRegistration(ctx context.Context, in ports.ActivateRegistrationInput) (ports.ActivateRegistrationOutput, error) {
-	res, err := c.onboarding.ActivateRegistration(ctx, &identityv1.ActivateRegistrationRequest{
-		RegistrationId: in.RegistrationID,
-		Channel:        in.Channel,
-		FullName:       in.FullName,
-		Tin:            in.Tin,
-		BirthDate:      in.BirthDate,
-		Country:        in.Country,
-		Email:          in.Email,
-		Phone:          in.Phone,
-		AcceptedTerms:  *in.AcceptedTerms,
-	})
+func (c *IdentityClient) LinkRegistrationIdentity(
+	ctx context.Context,
+	in ports.LinkRegistrationIdentityInput,
+) (ports.LinkRegistrationIdentityOutput, error) {
+
+	// El access token procede de AuthSession,
+	// nunca de un campo enviado por Angular.
+	accessToken := security.AccessToken(ctx)
+	if accessToken == "" {
+		return ports.LinkRegistrationIdentityOutput{},
+			errors.New("authenticated access token required")
+	}
+
+	if in.RegistrationID == "" || in.RegistrationToken == "" {
+		return ports.LinkRegistrationIdentityOutput{},
+			errors.New("registration credential required")
+	}
+
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	// Solo se adjunta al RPC protegido.
+	ctx2 = metadata.AppendToOutgoingContext(
+		ctx2,
+		"authorization",
+		"Bearer "+accessToken,
+	)
+
+	result, err := c.onboarding.LinkRegistrationIdentity(
+		ctx2,
+		&identityv1.LinkRegistrationIdentityRequest{
+			RegistrationId:    in.RegistrationID,
+			RegistrationToken: in.RegistrationToken,
+		},
+	)
+	if err != nil {
+		return ports.LinkRegistrationIdentityOutput{}, err
+	}
+
+	return ports.LinkRegistrationIdentityOutput{
+		RegistrationID: result.GetRegistrationId(),
+		Linked:         result.GetLinked(),
+	}, nil
+}
+
+func (c *IdentityClient) ActivateRegistration(
+	ctx context.Context,
+	in ports.ActivateRegistrationInput,
+) (ports.ActivateRegistrationOutput, error) {
+
+	// La activación debe ejecutarse como usuario autenticado.
+	// El token procede exclusivamente de AuthSession.
+	token := strings.TrimSpace(security.AccessToken(ctx))
+	if token == "" {
+		return ports.ActivateRegistrationOutput{},
+			fmt.Errorf("authenticated access token required")
+	}
+
+	if in.RegistrationID == "" {
+		return ports.ActivateRegistrationOutput{},
+			fmt.Errorf("registration ID is required")
+	}
+
+	if !in.AcceptedTerms {
+		return ports.ActivateRegistrationOutput{},
+			fmt.Errorf("terms must be accepted")
+	}
+
+	// La apertura de cuenta puede tardar más que un RPC de lectura.
+	// Mantener el timeout HTTP del BFF superior a este plazo.
+	ctx2, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	// Propagar el JWT a Identity, que validará firma, issuer,
+	// audience y ownership antes de orquestar Account/Ledger.
+	ctx2 = metadata.AppendToOutgoingContext(
+		ctx2,
+		"authorization",
+		"Bearer "+token,
+	)
+
+	res, err := c.onboarding.ActivateRegistration(
+		ctx2,
+		&identityv1.ActivateRegistrationRequest{
+			RegistrationId: in.RegistrationID,
+			Channel:        in.Channel,
+			FullName:       in.FullName,
+			Tin:            in.Tin,
+			BirthDate:      in.BirthDate,
+			Country:        in.Country,
+			Email:          in.Email,
+			Phone:          in.Phone,
+			AcceptedTerms:  in.AcceptedTerms,
+		},
+	)
 	if err != nil {
 		return ports.ActivateRegistrationOutput{}, err
 	}
+
+	accounts := make(
+		[]ports.ActivatedAccount,
+		0,
+		len(res.GetAccounts()),
+	)
+
+	for _, account := range res.GetAccounts() {
+		accounts = append(
+			accounts,
+			ports.ActivatedAccount{
+				AccountID:   account.GetAccountId(),
+				Currency:    account.GetCurrency(),
+				ProductType: account.GetProductType(),
+			},
+		)
+	}
+
 	return ports.ActivateRegistrationOutput{
-		RegistrationId:   res.RegistrationId,
-		CustomerId:       res.CustomerId,
-		State:            mapRegStateOut(res.State),
-		PrimaryAccountId: res.PrimaryAccountId,
-		ActivationRef:    res.ActivationRef,
+		RegistrationId:   res.GetRegistrationId(),
+		CustomerId:       res.GetCustomerId(),
+		State:            mapRegStateOut(res.GetState()),
+		PrimaryAccountId: res.GetPrimaryAccountId(),
+		ActivationRef:    res.GetActivationRef(),
+		Accounts:         accounts,
+		BonusJournalId:   res.GetBonusJournalId(),
+		CorrelationID:    res.GetCorrelationId(),
 	}, nil
 }
 
@@ -304,6 +471,8 @@ func mapRegStateOut(v identityv1.RegistrationState) string {
 		return "activated"
 	case identityv1.RegistrationState_REGISTRATION_STATE_REJECTED:
 		return "rejected"
+	case identityv1.RegistrationState_REGISTRATION_STATE_KYC_CONFIRMED:
+		return "kyc_confirmed"
 	default:
 		return "unspecified"
 	}

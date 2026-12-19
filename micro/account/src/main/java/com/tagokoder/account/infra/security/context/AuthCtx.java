@@ -8,6 +8,7 @@ public final class AuthCtx {
 
     public static final Context.Key<String> CORRELATION_ID = Context.key("correlation_id");
     public static final Context.Key<AuthPrincipal> PRINCIPAL = Context.key("principal");
+    public static final Context.Key<Boolean> LEDGER_TRANSFER_RESERVE = Context.key("ledger_transfer_reserve");
     public static final Context.Key<String> ROUTE_TEMPLATE = Context.key("route_template");
     public static final Context.Key<String> IDEMPOTENCY_KEY = Context.key("idempotency_key");
     public static final Context.Key<String> IP_HASH = Context.key("ip_hash");

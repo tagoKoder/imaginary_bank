@@ -154,10 +154,9 @@ public final class GrpcValidation {
     // - techo de magnitud (anti abuso/overflow downstream)
     // -----------------------------
     public static BigDecimal requirePositiveMoney(String amount, String field) {
-        if (Double.isNaN(Double.parseDouble(amount)) || Double.isInfinite(Double.parseDouble(amount))) throw invalid(field + " invalid");
-        if (Double.parseDouble(amount) <= 0d) throw invalid(field + " must be > 0");
-
-        BigDecimal bd = BigDecimal.valueOf(Double.parseDouble(amount));
+        if (amount == null || !amount.matches("[0-9]{1,14}(\\.[0-9]{1,6})?")) throw invalid(field + " invalid");
+        BigDecimal bd = new BigDecimal(amount);
+        if (bd.signum() <= 0) throw invalid(field + " must be > 0");
         // max 2 decimales sin redondear (evita “1.99999997”)
         try {
             bd = bd.setScale(2, RoundingMode.UNNECESSARY);

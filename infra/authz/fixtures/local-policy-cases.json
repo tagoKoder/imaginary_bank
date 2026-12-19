@@ -1,0 +1,1648 @@
+[
+  {
+    "id": "accounts:read/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:read\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:read/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:read\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:read/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:read\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "b",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:balances_read/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:balances_read\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:balances_read/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:balances_read\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:balances_read/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:balances_read\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "b",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:limits_patch/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:limits_patch\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": true
+      }
+    }
+  },
+  {
+    "id": "accounts:limits_patch/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:limits_patch\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": true
+      }
+    }
+  },
+  {
+    "id": "accounts:limits_patch/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:limits_patch\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "b",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": true
+      }
+    }
+  },
+  {
+    "id": "accounts:limits_patch/no-mfa",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:limits_patch\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "customers:patch/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"customers:patch\"",
+      "resource": "ImaginaryBank::Customer::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Customer",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "customers:patch/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"customers:patch\"",
+      "resource": "ImaginaryBank::Customer::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Customer",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "customers:patch/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"customers:patch\"",
+      "resource": "ImaginaryBank::Customer::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "b",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Customer",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.payments.get/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.payments.get\"",
+      "resource": "ImaginaryBank::Payment::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Payment",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.payments.get/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.payments.get\"",
+      "resource": "ImaginaryBank::Payment::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Payment",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.payments.get/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.payments.get\"",
+      "resource": "ImaginaryBank::Payment::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "b",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Payment",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "customers:create/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"customers:create\"",
+      "resource": "ImaginaryBank::Customer::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-identity-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Customer",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "customer_id": "new-a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "customers:create/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"customers:create\"",
+      "resource": "ImaginaryBank::Customer::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-identity-service",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Customer",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "customer_id": "new-a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "customers:create/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"customers:create\"",
+      "resource": "ImaginaryBank::Customer::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "other-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Customer",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "customer_id": "new-a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:open_with_bonus/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:open_with_bonus\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-identity-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:open_with_bonus/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:open_with_bonus\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-identity-service",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:open_with_bonus/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:open_with_bonus\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "other-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.accounts.credit_system/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.accounts.credit_system\"",
+      "resource": "ImaginaryBank::SystemCredit::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-account-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::SystemCredit",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "currency": "USD",
+            "amount": "50.00",
+            "reason": "registration_bonus",
+            "account_id": "acct-a",
+            "external_ref": "fixture",
+            "idempotency_key": "fixture"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.accounts.credit_system/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.accounts.credit_system\"",
+      "resource": "ImaginaryBank::SystemCredit::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-account-service",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::SystemCredit",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "currency": "USD",
+            "amount": "50.00",
+            "reason": "registration_bonus",
+            "account_id": "acct-a",
+            "external_ref": "fixture",
+            "idempotency_key": "fixture"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.accounts.credit_system/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.accounts.credit_system\"",
+      "resource": "ImaginaryBank::SystemCredit::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "other-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::SystemCredit",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "currency": "USD",
+            "amount": "50.00",
+            "reason": "registration_bonus",
+            "account_id": "acct-a",
+            "external_ref": "fixture",
+            "idempotency_key": "fixture"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:validate_bonus/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:validate_bonus\"",
+      "resource": "ImaginaryBank::AccountValidation::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-ledger-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::AccountValidation",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "account_id": "acct-a",
+            "currency": "USD",
+            "amount": "50.00"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:validate_bonus/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:validate_bonus\"",
+      "resource": "ImaginaryBank::AccountValidation::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-ledger-service",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::AccountValidation",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "account_id": "acct-a",
+            "currency": "USD",
+            "amount": "50.00"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:validate_bonus/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:validate_bonus\"",
+      "resource": "ImaginaryBank::AccountValidation::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "other-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::AccountValidation",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "account_id": "acct-a",
+            "currency": "USD",
+            "amount": "50.00"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:ownership_resolve/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:ownership_resolve\"",
+      "resource": "ImaginaryBank::OwnershipLookup::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-ledger-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::OwnershipLookup",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "account_id": "acct-a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:ownership_resolve/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:ownership_resolve\"",
+      "resource": "ImaginaryBank::OwnershipLookup::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-ledger-service",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::OwnershipLookup",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "account_id": "acct-a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:ownership_resolve/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:ownership_resolve\"",
+      "resource": "ImaginaryBank::OwnershipLookup::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "other-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::OwnershipLookup",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "account_id": "acct-a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.statement.list/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.statement.list\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.statement.list/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.statement.list\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.statement.list/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.statement.list\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "b",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:lookup/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:lookup\"",
+      "resource": "ImaginaryBank::RecipientLookup::\"internal-transfer\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::RecipientLookup",
+            "id": "internal-transfer"
+          },
+          "attrs": {},
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:lookup/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:lookup\"",
+      "resource": "ImaginaryBank::RecipientLookup::\"internal-transfer\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::RecipientLookup",
+            "id": "internal-transfer"
+          },
+          "attrs": {},
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.payments.post/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.payments.post\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": true
+      }
+    }
+  },
+  {
+    "id": "ledger.payments.post/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.payments.post\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": true
+      }
+    }
+  },
+  {
+    "id": "ledger.payments.post/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.payments.post\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "b",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": true
+      }
+    }
+  },
+  {
+    "id": "ledger.payments.post/no-mfa",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::User::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.payments.post\"",
+      "resource": "ImaginaryBank::Account::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::User",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "customer_id": "a",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::Account",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "owner_customer_id": "a"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:hold_reserve/allow",
+    "expected": "ALLOW",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:hold_reserve\"",
+      "resource": "ImaginaryBank::PaymentHold::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-ledger-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::PaymentHold",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "currency": "USD",
+            "source_account_id": "acct-a",
+            "destination_account_id": "acct-b",
+            "hold_id": "hold-demo"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:hold_reserve/inactive",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:hold_reserve\"",
+      "resource": "ImaginaryBank::PaymentHold::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-ledger-service",
+            "active": false
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::PaymentHold",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "currency": "USD",
+            "source_account_id": "acct-a",
+            "destination_account_id": "acct-b",
+            "hold_id": "hold-demo"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:hold_reserve/wrong-principal",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:hold_reserve\"",
+      "resource": "ImaginaryBank::PaymentHold::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "other-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::PaymentHold",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "currency": "USD",
+            "source_account_id": "acct-a",
+            "destination_account_id": "acct-b",
+            "hold_id": "hold-demo"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "ledger.accounts.credit_system/wrong-amount",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"ledger.accounts.credit_system\"",
+      "resource": "ImaginaryBank::SystemCredit::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-account-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::SystemCredit",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "currency": "USD",
+            "amount": "51.00",
+            "reason": "registration_bonus",
+            "account_id": "acct-a",
+            "external_ref": "fixture",
+            "idempotency_key": "fixture"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:validate_bonus/wrong-amount",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:validate_bonus\"",
+      "resource": "ImaginaryBank::AccountValidation::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-ledger-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::AccountValidation",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "account_id": "acct-a",
+            "currency": "USD",
+            "amount": "51.00"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  },
+  {
+    "id": "accounts:hold_reserve/same-account",
+    "expected": "DENY",
+    "request": {
+      "principal": "ImaginaryBank::Service::\"fixture-principal\"",
+      "action": "ImaginaryBank::Action::\"accounts:hold_reserve\"",
+      "resource": "ImaginaryBank::PaymentHold::\"fixture-resource\"",
+      "entities": [
+        {
+          "uid": {
+            "type": "ImaginaryBank::Service",
+            "id": "fixture-principal"
+          },
+          "attrs": {
+            "client_id": "imaginary-bank-ledger-service",
+            "active": true
+          },
+          "parents": []
+        },
+        {
+          "uid": {
+            "type": "ImaginaryBank::PaymentHold",
+            "id": "fixture-resource"
+          },
+          "attrs": {
+            "currency": "USD",
+            "source_account_id": "acct-a",
+            "destination_account_id": "acct-a",
+            "hold_id": "hold-demo"
+          },
+          "parents": []
+        }
+      ],
+      "context": {
+        "mfa_verified": false
+      }
+    }
+  }
+]

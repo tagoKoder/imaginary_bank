@@ -47,7 +47,7 @@ type PaymentStepEntity struct {
 	Step  string `gorm:"type:varchar(64);not null;index"`
 	State string `gorm:"type:varchar(32);not null;index"`
 
-	DetailsJSON string    `gorm:"type:jsonb;not null;default:'{}'"`
+	DetailsJSON string    `gorm:"column:details;type:jsonb;not null;default:'{}'"`
 	AttemptedAt time.Time `gorm:"type:timestamptz;not null"`
 }
 

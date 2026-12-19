@@ -29,7 +29,8 @@ public interface StartRegistrationUseCase {
         UUID registrationId,
         String state,
         Instant createdAt,
-        List<PresignedUpload> uploads
+        List<PresignedUpload> uploads,
+        String registrationToken
     ) {}
 }
 

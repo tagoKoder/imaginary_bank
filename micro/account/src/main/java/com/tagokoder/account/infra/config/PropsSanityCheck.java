@@ -1,55 +1,169 @@
+
 package com.tagokoder.account.infra.config;
+
+import java.net.URI;
+import java.util.Locale;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-import static java.util.Objects.requireNonNull;
-
 @Component
-class PropsSanityCheck implements ApplicationRunner {
+public class PropsSanityCheck implements ApplicationRunner {
 
-  private static final Logger log = LoggerFactory.getLogger(PropsSanityCheck.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(PropsSanityCheck.class);
 
-  private final AppProps props;
+    private final AppProps props;
+    private final Environment springEnvironment;
+    private final String appEnv;
+    private final String authzMode;
+    private final String cedarUrl;
+    private final String cedarKey;
 
-  PropsSanityCheck(AppProps props) {
-    this.props = requireNonNull(props);
-  }
+    public PropsSanityCheck(
+            AppProps props,
+            Environment springEnvironment,
+            @Value("${app.env:}") String appEnv,
+            @Value("${AUTHZ_MODE:}") String authzMode,
+            @Value("${CEDAR_PDP_URL:}") String cedarUrl,
+            @Value("${PDP_SHARED_KEY:}") String cedarKey) {
 
-  @Override
-  public void run(ApplicationArguments args) {
-    // Validaciones (tal como lo tenías)
-    requireNonBlank(props.security().issuerUri(), "COGNITO_ISSUER_URI / app.security.issuer-uri");
-    requireNonBlank(props.security().audience(), "COGNITO_AUDIENCE / app.security.audience");
-    requireNonBlank(props.aws().avpPolicyStoreId(), "AVP_POLICY_STORE_ID / app.aws.avpPolicyStoreId");
-    requireNonBlank(props.aws().auditBusName(), "AUDIT_BUS_NAME / app.aws.auditBusName");
-
-    // Logs (con enmascarado en caso de duda)
-    log.info("==== App configuration (resumen) ====");
-    log.info("security.issuer-uri: {}", safe(props.security().issuerUri(), false));  // normalmente OK público
-    log.info("security.audience: {}", safe(props.security().audience(), false));     // si es sensible cámbialo a true
-    log.info("aws.avpPolicyStoreId: {}", safe(props.aws().avpPolicyStoreId(), false));
-    log.info("aws.auditBusName: {}", safe(props.aws().auditBusName(), false));
-    log.info("====================================");
-  }
-
-  private static void requireNonBlank(String v, String name) {
-    if (v == null || v.isBlank()) {
-      throw new IllegalStateException("Missing required config: " + name);
+        this.props = props;
+        this.springEnvironment = springEnvironment;
+        this.appEnv = normalize(appEnv);
+        this.authzMode = normalize(authzMode);
+        this.cedarUrl = cedarUrl == null ? "" : cedarUrl.trim();
+        this.cedarKey = cedarKey == null ? "" : cedarKey.trim();
     }
-  }
 
-  /**
-   * Enmascara el valor si se marca como sensible.
-   * Ejemplo: "arn:aws:..." -> "arn:*********"
-   */
-  private static String safe(String value, boolean sensitive) {
-    if (value == null) return "<null>";
-    if (!sensitive) return value;
-    if (value.length() <= 4) return "****";
-    return value.substring(0, Math.min(4, value.length())) + "****";
-  }
+    @Override
+    public void run(ApplicationArguments args) {
+
+        if (!appEnv.equals("local")
+                && !appEnv.equals("dev")
+                && !appEnv.equals("prod")) {
+            throw new IllegalStateException(
+                    "APP_ENV must be local, dev or prod");
+        }
+
+        if (appEnv.equals("local")) {
+            requireProfile("local");
+            requireMode("cedar");
+
+            requireNonBlank(cedarUrl, "CEDAR_PDP_URL");
+            requireNonBlank(cedarKey, "PDP_SHARED_KEY");
+
+            URI uri;
+            try {
+                uri = URI.create(cedarUrl);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalStateException(
+                        "Invalid CEDAR_PDP_URL", e);
+            }
+
+            if (!"http".equalsIgnoreCase(uri.getScheme())
+                    || uri.getHost() == null
+                    || uri.getHost().isBlank()) {
+                throw new IllegalStateException(
+                        "Local Cedar URL must be a valid HTTP URL");
+            }
+
+        } else {
+            if (springEnvironment.matchesProfiles("local")) {
+                throw new IllegalStateException(
+                        "Local Spring profile cannot be used in AWS");
+            }
+
+            requireMode("aws");
+
+            requireNonBlank(
+                    props.aws().avpPolicyStoreId(),
+                    "AVP_POLICY_STORE_ID");
+
+            if (props.aws().avpPolicyStoreId()
+                    .startsWith("ps-xxxx")) {
+                throw new IllegalStateException(
+                        "Placeholder AVP_POLICY_STORE_ID");
+            }
+        }
+
+        requireNonBlank(
+                props.security().issuerUri(),
+                "OIDC_ISSUER / COGNITO_ISSUER_URI");
+
+        requireNonBlank(
+                props.security().audience(),
+                "OIDC_AUDIENCE / COGNITO_AUDIENCE");
+
+        requireNonBlank(
+                props.aws().auditBusName(),
+                "AUDIT_BUS_NAME");
+
+        boolean sqsEnabled = springEnvironment.getProperty("messaging.sqs.enabled", Boolean.class, false);
+        String queueUrl = props.aws().ledgerEventsQueueUrl();
+        boolean queueConfigured = queueUrl != null && !queueUrl.isBlank();
+        log.info("LEDGER_CONSUMER stage=config enabled={} queueConfigured={}", sqsEnabled, queueConfigured);
+        if (sqsEnabled && !queueConfigured) {
+            throw new IllegalStateException("Ledger SQS consumer enabled but queue URL missing");
+        }
+
+        log.info("==== Account configuration ====");
+        log.info("app.env: {}", appEnv);
+        log.info("authz.mode: {}", authzMode);
+        log.info(
+                "spring.profiles.local: {}",
+                springEnvironment.matchesProfiles("local"));
+        log.info(
+                "security.issuer: {}",
+                props.security().issuerUri());
+        log.info(
+                "security.audience.configured: true");
+        log.info(
+                "audit.eventbus: {}",
+                props.aws().auditBusName());
+
+        if (appEnv.equals("local")) {
+            log.info("Authorization backend: Cedar PDP");
+        } else {
+            log.info("Authorization backend: AWS AVP");
+        }
+
+        log.info("================================");
+    }
+
+    private void requireProfile(String profile) {
+        if (!springEnvironment.matchesProfiles(profile)) {
+            throw new IllegalStateException(
+                    "Missing required Spring profile: " + profile);
+        }
+    }
+
+    private void requireMode(String expected) {
+        if (!authzMode.equals(expected)) {
+            throw new IllegalStateException(
+                    "APP_ENV=" + appEnv
+                    + " requires AUTHZ_MODE=" + expected
+                    + ", received: " + authzMode);
+        }
+    }
+
+    private static void requireNonBlank(
+            String value, String name) {
+
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(
+                    "Missing required configuration: " + name);
+        }
+    }
+
+    private static String normalize(String value) {
+        return value == null
+                ? ""
+                : value.trim().toLowerCase(Locale.ROOT);
+    }
 }

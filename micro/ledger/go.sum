@@ -68,6 +68,10 @@ github.com/stretchr/testify v1.8.1 h1:w7B6lhMri9wdJUVmEZPGGhZzrYTPvgJArz7wNPgYKs
 github.com/stretchr/testify v1.8.1/go.mod h1:w2LPCIKwWwSfY2zedu0+kehJoqGctiVI29o6fzry7u4=
 github.com/tagoKoder/bank-contracts v0.3.0 h1:5sV82Pdr7lmKM/ckr5mYUb/yegaH1xQpB0H8AMlwTeo=
 github.com/tagoKoder/bank-contracts v0.3.0/go.mod h1:fjrL5IeXdRiaCnIsyZnA5ZSm8o4+mu6PS9nRgjectHo=
+github.com/tagoKoder/bank-contracts v0.6.0 h1:5NNf7IPEJwupUhneczpiU28aC63+HTvT0tiUCDn1P+g=
+github.com/tagoKoder/bank-contracts v0.6.0/go.mod h1:fjrL5IeXdRiaCnIsyZnA5ZSm8o4+mu6PS9nRgjectHo=
+github.com/tagoKoder/bank-contracts v0.8.0 h1:tnjHnYGkEYrna1D9SXaK9iuleXbCKzBhQLRpYr71cSg=
+github.com/tagoKoder/bank-contracts v0.8.0/go.mod h1:fjrL5IeXdRiaCnIsyZnA5ZSm8o4+mu6PS9nRgjectHo=
 golang.org/x/crypto v0.54.0 h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=
 golang.org/x/crypto v0.54.0/go.mod h1:KWL8ny2AZdGR2cWmzeHrp2azQPGogOv+HeQaVEXC2dk=
 golang.org/x/net v0.57.0 h1:K5+3DljvIuDG9/Jv9rvyMywYNFCQ9RSUY6OOTTkT+tE=

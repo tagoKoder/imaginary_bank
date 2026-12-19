@@ -8,13 +8,13 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 // Interceptors
 import { credentialsInterceptor } from './core/interceptors/credentials.interceptor';
-import { csrfInterceptor } from './core/interceptors/csrf.interceptor';
 import { apiErrorInterceptor } from './core/interceptors/api-error.interceptor';
 import { ApiModule, Configuration } from './api/bff';
 import { environment } from '../environments/environment';
 import Lara from '@primeuix/themes/lara'
 import { providePrimeNG } from 'primeng/config';
 import { BASE_PATH } from './api/bff';
+import { csrfInterceptor } from './core/interceptors/csrf.interceptor';
 export const appConfig: ApplicationConfig = {
   providers: [
     { provide: BASE_PATH, useValue: environment.bffBasePath || '' },
@@ -32,7 +32,7 @@ export const appConfig: ApplicationConfig = {
     }),
 
     provideHttpClient(
-      withInterceptors([credentialsInterceptor, csrfInterceptor, apiErrorInterceptor])
+      withInterceptors([credentialsInterceptor, apiErrorInterceptor, csrfInterceptor])
     ),
 
     importProvidersFrom(

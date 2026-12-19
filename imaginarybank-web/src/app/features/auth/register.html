@@ -40,7 +40,14 @@
 
         <div class="col-12 md:col-6">
           <label class="block mb-2">Ingreso mensual</label>
-          <p-inputNumber formControlName="monthly_income" class="w-full" [min]="0" mode="decimal"></p-inputNumber>
+          <input
+            pInputText
+            type="text"
+            inputmode="decimal"
+            class="w-full"
+            formControlName="monthly_income"
+            placeholder="Ej. 1200.50"
+          />
         </div>
 
         <div class="col-12">
@@ -65,7 +72,7 @@
             chooseLabel="Seleccionar"
             [auto]="false"
             [customUpload]="true"
-            accept="image/*"
+            accept="image/jpeg,image/png"
             (onSelect)="onIdSelected($event)">
           </p-fileUpload>
           <small class="block mt-2 text-600" *ngIf="idFile">Archivo: {{ idFile.name }} ({{ idFile.size }} bytes)</small>
@@ -78,7 +85,7 @@
             chooseLabel="Seleccionar"
             [auto]="false"
             [customUpload]="true"
-            accept="image/*"
+            accept="image/jpeg,image/png"
             (onSelect)="onSelfieSelected($event)">
           </p-fileUpload>
           <small class="block mt-2 text-600" *ngIf="selfieFile">Archivo: {{ selfieFile.name }} ({{ selfieFile.size }} bytes)</small>
@@ -99,48 +106,73 @@
       <p class="text-600 mt-2 mb-0" *ngIf="busy">Procesando…</p>
     </form>
 
-    <!-- STEP 1: ACTIVATE -->
-    <form *ngIf="activeIndex === 1" [formGroup]="activateForm" class="flex flex-column gap-3">
-
-      <div class="grid">
-        <div class="col-12">
-          <label class="block mb-2">Nombre completo</label>
-          <input pInputText class="w-full" formControlName="full_name" />
-        </div>
-
-        <div class="col-12 md:col-6">
-          <label class="block mb-2">Cédula/RUC (TIN)</label>
-          <input pInputText class="w-full" formControlName="tin" />
-        </div>
-
-        <div class="col-12 md:col-6">
-          <label class="block mb-2">Fecha de nacimiento</label>
-          <p-datepicker
-            formControlName="birth_date"
-            dateFormat="yy-mm-dd"
-            [showIcon]="true"
-            inputId="birthDate"
-            class="w-full">
-          </p-datepicker>
-        </div>
-
-        <div class="col-12 md:col-6">
-          <label class="block mb-2">País (ISO-3166-1 alpha-2)</label>
-          <input pInputText class="w-full" formControlName="country" />
-        </div>
-      </div>
-
-      <div class="flex align-items-center gap-2">
-        <p-checkbox binary="true" formControlName="accepted"></p-checkbox>
-        <span>Acepto términos, privacidad y tratamiento de datos.</span>
-      </div>
-
-      <div class="flex justify-content-between gap-2">
-        <button pButton type="button" label="Atrás" class="p-button-secondary" (click)="back()" [disabled]="busy"></button>
-        <button pButton type="button" label="Activar" (click)="activate()" [disabled]="activateForm.invalid || busy"></button>
-      </div>
-
-      <p class="text-600 mt-2 mb-0" *ngIf="busy">Procesando…</p>
+    <!-- STEP 1: VERIFICAR OTP Y CONFIRMAR KYC -->
+    <form *ngIf="activeIndex === 1" [formGroup]="otpForm" class="flex flex-column gap-3"
+          (ngSubmit)="verifyEmail()">
+      <p>Enviamos un código de seis dígitos al correo proporcionado.</p>
+      <p class="text-600">En local, consulta la bandeja de Mailpit en http://localhost:8025.</p>
+      <label for="registrationOtp">Código de verificación</label>
+      <input id="registrationOtp" pInputText formControlName="code" class="w-full"
+             inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" />
+      <small *ngIf="otpForm.controls['code'].invalid && otpForm.controls['code'].touched" class="text-red-500">
+        Introduce exactamente seis dígitos.
+      </small>
+      <button pButton type="submit" label="Verificar correo"
+              [disabled]="busy || otpForm.invalid"></button>
+      <p class="text-600" *ngIf="busy">Verificando…</p>
     </form>
+    <!-- STEP 2: CONFIRMAR DOCUMENTOS -->
+    <section *ngIf="activeIndex === 2" class="flex flex-column gap-3">
+      <h3>Correo verificado</h3>
+
+      <p>
+        Tu correo fue verificado correctamente.
+        Ahora confirmaremos los documentos que subiste.
+      </p>
+
+      <button
+        pButton
+        type="button"
+        label="Confirmar documentos KYC"
+        (click)="confirmUploadedKyc()"
+        [disabled]="busy">
+      </button>
+
+      <p *ngIf="busy">Confirmando documentos…</p>
+    </section>
+
+  <!-- STEP 3: KYC CONFIRMADO - REDIRECCIÓN OIDC -->
+  <section
+    *ngIf="activeIndex === 3"
+    class="flex flex-column align-items-center gap-3 py-4"
+    aria-live="polite">
+
+    <i
+      class="pi pi-check-circle text-green-500"
+      style="font-size: 3rem">
+    </i>
+
+    <h3 class="m-0">Documentos confirmados</h3>
+
+    <p class="text-center text-600">
+      Tu correo electrónico y tus documentos fueron
+      confirmados correctamente.
+    </p>
+
+    <p class="text-center">
+      Redirigiendo al proveedor de identidad para
+      continuar con la creación de tus credenciales...
+    </p>
+
+    <i
+      class="pi pi-spin pi-spinner"
+      style="font-size: 1.5rem"
+      aria-label="Redirigiendo">
+    </i>
+
+  </section>
+
+
+    <p *ngIf="errorMessage" class="text-red-500 mt-3" role="alert">{{ errorMessage }}</p>
   </p-card>
 </div>

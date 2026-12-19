@@ -3,6 +3,9 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"net/url"
+	"strings"
 
 	openapi "github.com/tagoKoder/bff/internal/api/rest/gen/openapi"
 	"github.com/tagoKoder/bff/internal/api/rest/middleware"
@@ -34,12 +37,40 @@ func (s *Server) StartWebLogin(
 		}), nil
 	}
 
-	// 302 Location: out.AuthorizationURL
+	// Normal local Keycloak login must actually execute the browser MFA flow.
+	// Registration uses PrepareOidcRegistration separately with prompt=create.
+	loginURL, err := interactiveLocalLoginURL(s.deps.Config.Env, s.deps.Config.OIDCIssuer, out.AuthorizationURL)
+	if err != nil {
+		return openapi.StartWebLogin502JSONResponse(openapi.ErrorResponse{
+			Code: "OIDC_CONFIGURATION_ERROR", Message: "Invalid authorization server URL",
+		}), nil
+	}
+
+	// 302 Location: loginURL
 	return openapi.StartWebLogin302Response{
 		Headers: openapi.StartWebLogin302ResponseHeaders{
-			Location: out.AuthorizationURL,
+			Location: loginURL,
 		},
 	}, nil
+}
+
+// interactiveLocalLoginURL leaves other providers/environments unchanged.
+func interactiveLocalLoginURL(env, issuer, raw string) (string, error) {
+	if env != "local" || strings.TrimRight(issuer, "/") != "http://auth.imaginarybank.test:8180/realms/imaginary-bank" {
+		return raw, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.Host != "auth.imaginarybank.test:8180" ||
+		u.Path != "/realms/imaginary-bank/protocol/openid-connect/auth" || u.User != nil || u.Fragment != "" {
+		return "", fmt.Errorf("unexpected local authorization endpoint")
+	}
+	q := u.Query()
+	if q.Get("state") == "" || q.Get("nonce") == "" || q.Get("code_challenge") == "" || q.Get("code_challenge_method") != "S256" {
+		return "", fmt.Errorf("missing authorization parameters")
+	}
+	q.Set("prompt", "login")
+	u.RawQuery = q.Encode()
+	return u.String(), nil
 }
 
 // GET /bff/login/callback?code=...&state=...
@@ -87,16 +118,38 @@ func (s *Server) CompleteWebLogin(
 		}), nil
 	}
 
+	// Destino validado dentro de Angular.
+	safePath := s.deps.Redirect.Safe(
+		out.RedirectAfterLogin,
+	)
+
+	frontendURL, err := util.FrontendRedirect(
+		s.deps.Config.FrontendOrigin,
+		safePath,
+		s.deps.Config.Env,
+	)
+
+	if err != nil {
+		return openapi.CompleteWebLogin502JSONResponse(
+			openapi.ErrorResponse{
+				Code:    "FRONTEND_REDIRECT_ERROR",
+				Message: "Frontend redirect is not configured correctly",
+			},
+		), nil
+	}
+
 	// Cookie de sesión + CSRF token
+	if _, csrfErr := s.deps.CSRF.IssueForSession(w, out.SessionID); csrfErr != nil {
+		return openapi.CompleteWebLogin502JSONResponse(openapi.ErrorResponse{Code: "INTERNAL", Message: "cannot issue csrf token"}), nil
+	}
 	s.deps.Cookies.Set(w, out.SessionID, out.SessionExpiresIn)
-	_ = s.deps.CSRF.EnsureToken(w, r)
 
 	// Evita cache
 	w.Header().Set("Cache-Control", "no-store")
 
 	return openapi.CompleteWebLogin302Response{
 		Headers: openapi.CompleteWebLogin302ResponseHeaders{
-			Location: s.deps.Redirect.Safe(out.RedirectAfterLogin),
+			Location: frontendURL,
 		},
 	}, nil
 }
@@ -125,9 +178,14 @@ func (s *Server) LogoutWebSession(
 		}), nil
 	}
 
-	sid, ok := s.deps.Cookies.ReadSessionID(r)
+	sid, ok := ctx.Value(middleware.CtxSession).(string)
 	if ok && sid != "" {
-		_, _ = s.deps.Clients.Identity.LogoutSession(ctx, ports.LogoutSessionInput{SessionID: sid})
+		out, err := s.deps.Clients.Identity.LogoutSession(ctx, ports.LogoutSessionInput{SessionID: sid})
+		if err != nil || !out.Success {
+			s.deps.Cookies.Clear(w)
+			s.deps.CSRF.Clear(w)
+			return openapi.LogoutWebSession502JSONResponse(openapi.ErrorResponse{Code: "UPSTREAM_ERROR", Message: "session revocation not confirmed"}), nil
+		}
 	}
 
 	s.deps.Cookies.Clear(w)
@@ -164,8 +222,11 @@ func (s *Server) GetWebCsrfToken(
 		}), nil
 	}
 
-	// 1) asegurar cookie
-	if err := s.deps.CSRF.EnsureToken(w, r); err != nil {
+	w.Header().Set("Cache-Control", "no-store")
+	// 1) generar o recuperar el token CSRF de la respuesta
+	sessionID, _ := ctx.Value(middleware.CtxSession).(string)
+	tok, err := s.deps.CSRF.GetOrCreateTokenForSession(w, r, sessionID)
+	if err != nil {
 		return openapi.GetWebCsrfToken502JSONResponse(openapi.ErrorResponse{
 			Code:    "INTERNAL",
 			Message: "cannot issue csrf token",
@@ -173,9 +234,7 @@ func (s *Server) GetWebCsrfToken(
 		}), nil
 	}
 
-	// 2) leerla
-	tok, ok := s.deps.CSRF.ReadToken(r)
-	if !ok || tok == "" {
+	if tok == "" {
 		return openapi.GetWebCsrfToken502JSONResponse(openapi.ErrorResponse{
 			Code:    "INTERNAL",
 			Message: "csrf token missing after issuance",
@@ -217,7 +276,7 @@ func (s *Server) RefreshWebSession(
 		}), nil
 	}
 
-	sid, ok := s.deps.Cookies.ReadSessionID(r)
+	sid, ok := ctx.Value(middleware.CtxSession).(string)
 	if !ok || sid == "" {
 		return openapi.RefreshWebSession401JSONResponse(openapi.ErrorResponse{
 			Code:    "UNAUTHORIZED",
@@ -243,9 +302,11 @@ func (s *Server) RefreshWebSession(
 		}), nil
 	}
 
-	// rota cookie
+	// rota cookie y CSRF vinculado a la nueva session
+	if _, csrfErr := s.deps.CSRF.IssueForSession(w, out.SessionID); csrfErr != nil {
+		return openapi.RefreshWebSession502JSONResponse(openapi.ErrorResponse{Code: "INTERNAL", Message: "cannot issue csrf token"}), nil
+	}
 	s.deps.Cookies.Set(w, out.SessionID, out.SessionExpiresIn)
-	_ = s.deps.CSRF.EnsureToken(w, r)
 	w.Header().Set("Cache-Control", "no-store")
 
 	return openapi.RefreshWebSession200JSONResponse{

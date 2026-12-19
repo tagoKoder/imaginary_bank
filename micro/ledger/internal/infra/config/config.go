@@ -59,6 +59,10 @@ type Config struct {
 
 	LedgerSystemCreditClientIDs []string
 	LedgerSystemCreditScope     []string
+
+	CedarPdpBaseURL string
+	PdpSharedKey    string
+	AuthzMode       string
 }
 
 func Load() Config {
@@ -102,6 +106,10 @@ func Load() Config {
 		AccountsGrpcTLSCaFile:       getEnv("ACCOUNTS_GRPC_TLS_CA_FILE", ""),
 		LedgerSystemCreditClientIDs: splitCSV(getEnv("LEDGER_SYSTEM_CREDIT_CLIENT_IDS", "")),
 		LedgerSystemCreditScope:     splitCSV(getEnv("LEDGER_SYSTEM_CREDIT_SCOPE", "")),
+
+		CedarPdpBaseURL: getEnv("CEDAR_PDP_URL", "http://cedar:8080"),
+		PdpSharedKey:    getEnv("PDP_SHARED_KEY", ""),
+		AuthzMode:       getEnv("AUTHZ_MODE", "avp"),
 	}
 }
 

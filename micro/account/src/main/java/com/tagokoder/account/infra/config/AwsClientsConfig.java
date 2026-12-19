@@ -1,7 +1,10 @@
 package com.tagokoder.account.infra.config;
 
+import java.net.URI;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -11,44 +14,44 @@ import software.amazon.awssdk.services.verifiedpermissions.VerifiedPermissionsCl
 
 @Configuration
 public class AwsClientsConfig {
+    private static boolean local(AppProps props) {
+        return "local".equalsIgnoreCase(props.env());
+    }
 
     @Bean
     AwsCredentialsProvider awsCredentialsProvider() {
-        // Local: toma AWS_PROFILE + ~/.aws/*
-        // ECS: toma Task Role (container credentials)
         return DefaultCredentialsProvider.create();
     }
 
     @Bean
-    VerifiedPermissionsClient verifiedPermissionsClient(AppProps props, AwsCredentialsProvider creds) {
+    VerifiedPermissionsClient verifiedPermissionsClient(AppProps props,
+            AwsCredentialsProvider credentials) {
         return VerifiedPermissionsClient.builder()
                 .region(Region.of(props.aws().region()))
-                .credentialsProvider(creds)
+                .credentialsProvider(credentials)
                 .build();
     }
 
     @Bean
-    EventBridgeClient eventBridgeClient(AppProps props, AwsCredentialsProvider creds) {
-        return EventBridgeClient.builder()
+    EventBridgeClient eventBridgeClient(AppProps props,
+            AwsCredentialsProvider credentials) {
+        var builder = EventBridgeClient.builder()
                 .region(Region.of(props.aws().region()))
-                .credentialsProvider(creds)
-                .build();
+                .credentialsProvider(credentials);
+        if (local(props)) {
+            builder.endpointOverride(URI.create("http://localstack:4566"));
+        }
+        return builder.build();
     }
 
     @Bean
-    SqsClient sqsClient(AppProps props, AwsCredentialsProvider creds) {
-
-        System.out.println("AWS region=" + props.aws().region());
-        System.out.println("QueueUrl=" + props.aws().ledgerEventsQueueUrl());
-        System.out.println("HTTPS_PROXY=" + System.getenv("HTTPS_PROXY"));
-        System.out.println("HTTP_PROXY=" + System.getenv("HTTP_PROXY"));
-
-        System.out.println("NO_PROXY=" + System.getenv("NO_PROXY"));
-        System.out.println("NO_PROXY=" + System.getenv("NO_PROXY"));
-
-        return SqsClient.builder()
+    SqsClient sqsClient(AppProps props, AwsCredentialsProvider credentials) {
+        var builder = SqsClient.builder()
                 .region(Region.of(props.aws().region()))
-                .credentialsProvider(creds)
-                .build();
+                .credentialsProvider(credentials);
+        if (local(props)) {
+            builder.endpointOverride(URI.create("http://localstack:4566"));
+        }
+        return builder.build();
     }
 }

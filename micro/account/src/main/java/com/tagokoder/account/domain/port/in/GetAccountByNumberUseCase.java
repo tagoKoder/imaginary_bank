@@ -8,7 +8,6 @@ public interface GetAccountByNumberUseCase {
 
     record AccountLookupView(
             UUID accountId,
-            UUID customerId,
             String accountNumber,   // "000000012345"
             String displayName,
             String currency,
@@ -17,6 +16,10 @@ public interface GetAccountByNumberUseCase {
     ) {}
 
     record Result(AccountLookupView account) {}
+
+    final class RecipientUnavailableException extends RuntimeException {
+        public RecipientUnavailableException() { super("Recipient unavailable"); }
+    }
 
     Result getByNumber(Command c);
 }

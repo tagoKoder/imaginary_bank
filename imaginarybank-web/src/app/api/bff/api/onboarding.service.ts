@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -27,9 +27,15 @@ import { ConfirmKycResponseDto } from '../model/confirmKycResponse';
 // @ts-ignore
 import { ErrorResponseDto } from '../model/errorResponse';
 // @ts-ignore
+import { LinkRegistrationIdentityResponseDto } from '../model/linkRegistrationIdentityResponse';
+// @ts-ignore
 import { OnboardingIntentRequestDto } from '../model/onboardingIntentRequest';
 // @ts-ignore
 import { OnboardingIntentResponseDto } from '../model/onboardingIntentResponse';
+// @ts-ignore
+import { VerifyEmailRequestDto } from '../model/verifyEmailRequest';
+// @ts-ignore
+import { VerifyEmailResponseDto } from '../model/verifyEmailResponse';
 
 // @ts-ignore
 import { BASE_PATH, COLLECTION_FORMATS }                     from '../variables';
@@ -38,18 +44,21 @@ import { BaseService } from '../api.base.service';
 
 
 export interface ActivateOnboardingRequestParams {
+    /** Clave estable por operación; reintentos usan la misma clave, solicitudes distintas usan claves distintas. */
     idempotencyKey: string;
     activateRequestDto: ActivateRequestDto;
 }
 
 export interface ConfirmOnboardingKycRequestParams {
     confirmKycRequestDto: ConfirmKycRequestDto;
-    idempotencyKey?: string;
 }
 
 export interface StartOnboardingRequestParams {
     onboardingIntentRequestDto: OnboardingIntentRequestDto;
-    idempotencyKey?: string;
+}
+
+export interface VerifyOnboardingEmailRequestParams {
+    verifyEmailRequestDto: VerifyEmailRequestDto;
 }
 
 
@@ -64,7 +73,7 @@ export class OnboardingApi extends BaseService {
 
     /**
      * Activa onboarding (crea customer + account)
-     * Orquestación (BFF): - BFF llama a Identity.ActivateRegistration. Orquestación (Identity, interno): - Valida estado del registration_id (KYC confirmado, etc). - Crea/obtiene customer en Accounts (external_ref &#x3D; registration_id). - Crea cuenta(s) en Accounts (idempotente por external_ref). - (Opcional) aplica bonus en Ledger. Idempotencia: - Requerido Idempotency-Key; si el cliente reintenta, debe devolver la misma activation_ref. 
+     * Activa un registro KYC confirmado mediante Identity.ActivateRegistration. Identity coordina la creación de customer y una cuenta inicial por el servicio interno Accounts; el bono demo se acredita una sola vez mediante Ledger. La clave HTTP de idempotencia se valida en BFF; la deduplicación durable de la operación se basa en registration_id/activation_ref y se verifica en Identity/Accounts/Ledger. No se reenvía Idempotency-Key en el mensaje Proto actual porque no contiene ese campo. El saldo proyectado puede actualizarse posteriormente.
      * @endpoint post /api/v1/onboarding/activate
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -88,6 +97,11 @@ export class OnboardingApi extends BaseService {
         if (idempotencyKey !== undefined && idempotencyKey !== null) {
             localVarHeaders = localVarHeaders.set('Idempotency-Key', String(idempotencyKey));
         }
+
+        // authentication (cookieAuth) required
+
+        // authentication (csrfAuth) required
+        localVarHeaders = this.configuration.addCredentialToHeaders('csrfAuth', 'X-CSRF-Token', localVarHeaders);
 
         const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
             'application/json'
@@ -139,7 +153,7 @@ export class OnboardingApi extends BaseService {
 
     /**
      * Confirma KYC (verifica objetos subidos a S3)
-     * Orquestación: - Identity.ConfirmRegistrationKyc valida objetos vía HeadObject/ETag y marca confirmación. Idempotencia: - Recomendado Idempotency-Key en reintentos. 
+     * Orquestación: - Identity.ConfirmRegistrationKyc valida objetos vía HeadObject/ETag y marca confirmación. Idempotencia: - Recomendado Idempotency-Key en reintentos.  No se promete deduplicación por Idempotency-Key mientras no exista soporte persistente en Identity. 
      * @endpoint post /api/v1/onboarding/kyc/confirm
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -154,12 +168,8 @@ export class OnboardingApi extends BaseService {
         if (confirmKycRequestDto === null || confirmKycRequestDto === undefined) {
             throw new Error('Required parameter confirmKycRequestDto was null or undefined when calling confirmOnboardingKyc.');
         }
-        const idempotencyKey = requestParameters?.idempotencyKey;
 
         let localVarHeaders = this.defaultHeaders;
-        if (idempotencyKey !== undefined && idempotencyKey !== null) {
-            localVarHeaders = localVarHeaders.set('Idempotency-Key', String(idempotencyKey));
-        }
 
         const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
             'application/json'
@@ -210,8 +220,66 @@ export class OnboardingApi extends BaseService {
     }
 
     /**
+     * Vincular un registro KYC con la identidad autenticada
+     * Vincula un expediente KYC confirmado con la identidad de la sesión OIDC. El BFF obtiene la credencial temporal de registro desde una cookie HttpOnly.  La operación no crea cuentas bancarias. 
+     * @endpoint post /api/v1/onboarding/identity/link
+     * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+     * @param reportProgress flag to report request and response progress.
+     * @param options additional options
+     */
+    public linkRegistrationIdentity(observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<LinkRegistrationIdentityResponseDto>;
+    public linkRegistrationIdentity(observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<LinkRegistrationIdentityResponseDto>>;
+    public linkRegistrationIdentity(observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<LinkRegistrationIdentityResponseDto>>;
+    public linkRegistrationIdentity(observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
+
+        let localVarHeaders = this.defaultHeaders;
+
+        // authentication (cookieAuth) required
+
+        // authentication (csrfAuth) required
+        localVarHeaders = this.configuration.addCredentialToHeaders('csrfAuth', 'X-CSRF-Token', localVarHeaders);
+
+        const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
+            'application/json'
+        ]);
+        if (localVarHttpHeaderAcceptSelected !== undefined) {
+            localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+        }
+
+        const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+
+        const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+
+        let responseType_: 'text' | 'json' | 'blob' = 'json';
+        if (localVarHttpHeaderAcceptSelected) {
+            if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+                responseType_ = 'text';
+            } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+                responseType_ = 'json';
+            } else {
+                responseType_ = 'blob';
+            }
+        }
+
+        let localVarPath = `/api/v1/onboarding/identity/link`;
+        const { basePath, withCredentials } = this.configuration;
+        return this.httpClient.request<LinkRegistrationIdentityResponseDto>('post', `${basePath}${localVarPath}`,
+            {
+                context: localVarHttpContext,
+                responseType: <any>responseType_,
+                ...(withCredentials ? { withCredentials } : {}),
+                headers: localVarHeaders,
+                observe: observe,
+                ...(localVarTransferCache !== undefined ? { transferCache: localVarTransferCache } : {}),
+                reportProgress: reportProgress
+            }
+        );
+    }
+
+    /**
      * Inicia onboarding (registro/KYC) — presigned S3
-     * Orquestación: - Identity.StartRegistration crea registration_id y retorna presigned uploads. Idempotencia: - Recomendado Idempotency-Key (si el cliente reintenta por timeouts). 
+     * Orquestación: - Identity.StartRegistration crea registration_id y retorna presigned uploads. Idempotencia: - Recomendado Idempotency-Key (si el cliente reintenta por timeouts).  No se promete deduplicación por Idempotency-Key mientras no exista soporte persistente en Identity. 
      * @endpoint post /api/v1/onboarding/intents
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -226,12 +294,8 @@ export class OnboardingApi extends BaseService {
         if (onboardingIntentRequestDto === null || onboardingIntentRequestDto === undefined) {
             throw new Error('Required parameter onboardingIntentRequestDto was null or undefined when calling startOnboarding.');
         }
-        const idempotencyKey = requestParameters?.idempotencyKey;
 
         let localVarHeaders = this.defaultHeaders;
-        if (idempotencyKey !== undefined && idempotencyKey !== null) {
-            localVarHeaders = localVarHeaders.set('Idempotency-Key', String(idempotencyKey));
-        }
 
         const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
             'application/json'
@@ -271,6 +335,74 @@ export class OnboardingApi extends BaseService {
             {
                 context: localVarHttpContext,
                 body: onboardingIntentRequestDto,
+                responseType: <any>responseType_,
+                ...(withCredentials ? { withCredentials } : {}),
+                headers: localVarHeaders,
+                observe: observe,
+                ...(localVarTransferCache !== undefined ? { transferCache: localVarTransferCache } : {}),
+                reportProgress: reportProgress
+            }
+        );
+    }
+
+    /**
+     * Verificar correo electrónico del registro
+     * El BFF recupera la credencial temporal desde la cookie HttpOnly ib_registration y verifica el OTP en Identity. No requiere sesión OIDC bancaria. 
+     * @endpoint post /api/v1/onboarding/email/verify
+     * @param requestParameters
+     * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+     * @param reportProgress flag to report request and response progress.
+     * @param options additional options
+     */
+    public verifyOnboardingEmail(requestParameters: VerifyOnboardingEmailRequestParams, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<VerifyEmailResponseDto>;
+    public verifyOnboardingEmail(requestParameters: VerifyOnboardingEmailRequestParams, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<VerifyEmailResponseDto>>;
+    public verifyOnboardingEmail(requestParameters: VerifyOnboardingEmailRequestParams, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<VerifyEmailResponseDto>>;
+    public verifyOnboardingEmail(requestParameters: VerifyOnboardingEmailRequestParams, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
+        const verifyEmailRequestDto = requestParameters?.verifyEmailRequestDto;
+        if (verifyEmailRequestDto === null || verifyEmailRequestDto === undefined) {
+            throw new Error('Required parameter verifyEmailRequestDto was null or undefined when calling verifyOnboardingEmail.');
+        }
+
+        let localVarHeaders = this.defaultHeaders;
+
+        const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
+            'application/json'
+        ]);
+        if (localVarHttpHeaderAcceptSelected !== undefined) {
+            localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+        }
+
+        const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+
+        const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+
+        // to determine the Content-Type header
+        const consumes: string[] = [
+            'application/json'
+        ];
+        const httpContentTypeSelected: string | undefined = this.configuration.selectHeaderContentType(consumes);
+        if (httpContentTypeSelected !== undefined) {
+            localVarHeaders = localVarHeaders.set('Content-Type', httpContentTypeSelected);
+        }
+
+        let responseType_: 'text' | 'json' | 'blob' = 'json';
+        if (localVarHttpHeaderAcceptSelected) {
+            if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+                responseType_ = 'text';
+            } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+                responseType_ = 'json';
+            } else {
+                responseType_ = 'blob';
+            }
+        }
+
+        let localVarPath = `/api/v1/onboarding/email/verify`;
+        const { basePath, withCredentials } = this.configuration;
+        return this.httpClient.request<VerifyEmailResponseDto>('post', `${basePath}${localVarPath}`,
+            {
+                context: localVarHttpContext,
+                body: verifyEmailRequestDto,
                 responseType: <any>responseType_,
                 ...(withCredentials ? { withCredentials } : {}),
                 headers: localVarHeaders,

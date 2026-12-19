@@ -1,0 +1,22 @@
+[
+  {
+    "uid": { "type": "ImaginaryBank::User", "id": "issuer-keycloak|alice" },
+    "attrs": { "customer_id": "customer-001", "active": true },
+    "parents": []
+  },
+  {
+    "uid": { "type": "ImaginaryBank::User", "id": "issuer-keycloak|bob" },
+    "attrs": { "customer_id": "customer-002", "active": true },
+    "parents": []
+  },
+  {
+    "uid": { "type": "ImaginaryBank::Account", "id": "account-001" },
+    "attrs": { "owner_customer_id": "customer-001" },
+    "parents": []
+  },
+  {
+    "uid": { "type": "ImaginaryBank::Account", "id": "account-002" },
+    "attrs": { "owner_customer_id": "customer-002" },
+    "parents": []
+  }
+]

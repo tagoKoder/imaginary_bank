@@ -87,6 +87,10 @@ public class AuthzServerInterceptor implements ServerInterceptor {
 
     RouteAuthzRegistry reg = registry;
     var def = reg.get(route);
+    if (def == null) {
+      call.close(Status.PERMISSION_DENIED.withDescription("Route not registered"), new Metadata());
+      return new ServerCall.Listener<>() {};
+    }
     log.debug("AUTHZ route={} action={} mode={} template={} requireLink={}",
     route, def.actionId(), def.mode(), def.resourceTemplate(), def.requireCustomerLink());
 
@@ -123,10 +127,17 @@ public class AuthzServerInterceptor implements ServerInterceptor {
     boolean mfa = claimStringList(jwt, "amr").contains("mfa");
 
     // customer_id: claim o identity fallback (solo si hace falta)
-    String customerId = claimString(jwt, "custom:customer_id");
+    String customerId = def.requireCustomerLink() ? null : claimString(jwt, "custom:customer_id");
     if ((customerId == null || customerId.isBlank()) || def.requireCustomerLink()) {
       try {
         var p = principalPort.resolvePrincipal(token, def.requireCustomerLink(), def.actionId());
+        if (RouteAuthzRegistry.RECIPIENT_LOOKUP_ROUTE.equals(route) &&
+            (sub == null || !sub.equals(p.subjectIdOidc()) ||
+             !"ACTIVE".equalsIgnoreCase(p.userStatus()) ||
+             p.customerId() == null || p.customerId().isBlank())) {
+          call.close(Status.PERMISSION_DENIED.withDescription("Denied"), new Metadata());
+          return new ServerCall.Listener<>() {};
+        }
         if (p.customerId() != null && !p.customerId().isBlank()) customerId = p.customerId();
         if (p.roles() != null && !p.roles().isEmpty()) roles = p.roles();
         log.debug("AUTHZ principal sub={} principalId={} customerId={} roles={} mfa={} token_iss={}",
@@ -139,7 +150,7 @@ public class AuthzServerInterceptor implements ServerInterceptor {
         log.warn("AUTHZ principalPort.resolvePrincipal FAILED route={} err={}",
             route, e.toString(), e);
         // si requireCustomerLink=true y falla => DENY
-        if (def.requireCustomerLink() && (customerId == null || customerId.isBlank())) {
+        if (def.requireCustomerLink()) {
         publish("DENY", "customer_link_missing", def.actionId(), route, null, started);
         call.close(Status.PERMISSION_DENIED.withDescription("Denied"), new Metadata());
         return new ServerCall.Listener<>() {};
@@ -205,7 +216,12 @@ public class AuthzServerInterceptor implements ServerInterceptor {
 
     return new ForwardingServerCallListener.SimpleForwardingServerCallListener<>(delegate) {
       @Override
+      public void onHalfClose() {
+        if (!closed.get()) super.onHalfClose();
+      }
+      @Override
       public void onMessage(ReqT message) {
+        if (closed.get()) return;
 
         // context attrs estándar
         Map<String, AttributeValue> ctxAttrs = new HashMap<>();
@@ -275,6 +291,8 @@ public class AuthzServerInterceptor implements ServerInterceptor {
             res.resourceEntity().identifier().entityId(),
             decision.determiningPolicies()
         );
+          deny.accept(Status.PERMISSION_DENIED.withDescription("Denied"), "policy_deny");
+          return;
         }
 
         if (def.critical()) {
@@ -301,12 +319,12 @@ public class AuthzServerInterceptor implements ServerInterceptor {
     base.put("occurred_at", Instant.now().toString());
 
     if (principal != null) {
-      base.put("actor", Map.of(
-          "sub", principal.sub(),
-          "customer_id", principal.customerIdOrNull(),
-          "roles", principal.roles(),
-          "mfa", principal.mfa()
-      ));
+      var actor = new HashMap<String, Object>();
+      actor.put("sub", principal.sub());
+      if (principal.customerIdOrNull() != null) actor.put("customer_id", principal.customerIdOrNull());
+      actor.put("roles", principal.roles());
+      actor.put("mfa", principal.mfa());
+      base.put("actor", actor);
     }
 
     base.put("decision", Map.of(

@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -18,8 +18,15 @@ export interface ActivateRequestDto {
     email: string;
     phone: string;
     /**
-     * Recomendado si tu UI exige aceptación.
+     * El usuario debe aceptar expresamente los términos antes de activar su registro.
      */
-    accepted_terms?: boolean | null;
+    accepted_terms: ActivateRequestDto.AcceptedTermsEnum;
 }
+export namespace ActivateRequestDto {
+    export const AcceptedTermsEnum = {
+        True: true
+    } as const;
+    export type AcceptedTermsEnum = typeof AcceptedTermsEnum[keyof typeof AcceptedTermsEnum];
+}
+
 

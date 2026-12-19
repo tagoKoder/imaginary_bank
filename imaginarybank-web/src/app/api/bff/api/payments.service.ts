@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -17,10 +17,6 @@ import { Observable }                                        from 'rxjs';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
 // @ts-ignore
-import { CreateBeneficiaryRequestDto } from '../model/createBeneficiaryRequest';
-// @ts-ignore
-import { CreateBeneficiaryResponseDto } from '../model/createBeneficiaryResponse';
-// @ts-ignore
 import { CreatePaymentRequestDto } from '../model/createPaymentRequest';
 // @ts-ignore
 import { CreatePaymentResponseDto } from '../model/createPaymentResponse';
@@ -35,13 +31,8 @@ import { Configuration }                                     from '../configurat
 import { BaseService } from '../api.base.service';
 
 
-export interface CreateBeneficiaryRequestParams {
-    xCSRFToken: string;
-    idempotencyKey: string;
-    createBeneficiaryRequestDto: CreateBeneficiaryRequestDto;
-}
-
 export interface ExecutePaymentRequestParams {
+    /** Clave estable por operación; reintentos usan la misma clave, solicitudes distintas usan claves distintas. */
     idempotencyKey: string;
     xCSRFToken: string;
     createPaymentRequestDto: CreatePaymentRequestDto;
@@ -62,94 +53,8 @@ export class PaymentsApi extends BaseService {
     }
 
     /**
-     * Crea beneficiario (MVP)
-     * @endpoint post /api/v1/beneficiaries
-     * @param requestParameters
-     * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
-     * @param reportProgress flag to report request and response progress.
-     * @param options additional options
-     */
-    public createBeneficiary(requestParameters: CreateBeneficiaryRequestParams, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<CreateBeneficiaryResponseDto>;
-    public createBeneficiary(requestParameters: CreateBeneficiaryRequestParams, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<CreateBeneficiaryResponseDto>>;
-    public createBeneficiary(requestParameters: CreateBeneficiaryRequestParams, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<CreateBeneficiaryResponseDto>>;
-    public createBeneficiary(requestParameters: CreateBeneficiaryRequestParams, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'application/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
-        const xCSRFToken = requestParameters?.xCSRFToken;
-        if (xCSRFToken === null || xCSRFToken === undefined) {
-            throw new Error('Required parameter xCSRFToken was null or undefined when calling createBeneficiary.');
-        }
-        const idempotencyKey = requestParameters?.idempotencyKey;
-        if (idempotencyKey === null || idempotencyKey === undefined) {
-            throw new Error('Required parameter idempotencyKey was null or undefined when calling createBeneficiary.');
-        }
-        const createBeneficiaryRequestDto = requestParameters?.createBeneficiaryRequestDto;
-        if (createBeneficiaryRequestDto === null || createBeneficiaryRequestDto === undefined) {
-            throw new Error('Required parameter createBeneficiaryRequestDto was null or undefined when calling createBeneficiary.');
-        }
-
-        let localVarHeaders = this.defaultHeaders;
-        if (xCSRFToken !== undefined && xCSRFToken !== null) {
-            localVarHeaders = localVarHeaders.set('X-CSRF-Token', String(xCSRFToken));
-        }
-        if (idempotencyKey !== undefined && idempotencyKey !== null) {
-            localVarHeaders = localVarHeaders.set('Idempotency-Key', String(idempotencyKey));
-        }
-
-        // authentication (cookieAuth) required
-
-        // authentication (csrfAuth) required
-        localVarHeaders = this.configuration.addCredentialToHeaders('csrfAuth', 'X-CSRF-Token', localVarHeaders);
-
-        const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
-            'application/json'
-        ]);
-        if (localVarHttpHeaderAcceptSelected !== undefined) {
-            localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-        }
-
-        const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-
-        const localVarTransferCache: boolean = options?.transferCache ?? true;
-
-
-        // to determine the Content-Type header
-        const consumes: string[] = [
-            'application/json'
-        ];
-        const httpContentTypeSelected: string | undefined = this.configuration.selectHeaderContentType(consumes);
-        if (httpContentTypeSelected !== undefined) {
-            localVarHeaders = localVarHeaders.set('Content-Type', httpContentTypeSelected);
-        }
-
-        let responseType_: 'text' | 'json' | 'blob' = 'json';
-        if (localVarHttpHeaderAcceptSelected) {
-            if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
-                responseType_ = 'text';
-            } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
-                responseType_ = 'json';
-            } else {
-                responseType_ = 'blob';
-            }
-        }
-
-        let localVarPath = `/api/v1/beneficiaries`;
-        const { basePath, withCredentials } = this.configuration;
-        return this.httpClient.request<CreateBeneficiaryResponseDto>('post', `${basePath}${localVarPath}`,
-            {
-                context: localVarHttpContext,
-                body: createBeneficiaryRequestDto,
-                responseType: <any>responseType_,
-                ...(withCredentials ? { withCredentials } : {}),
-                headers: localVarHeaders,
-                observe: observe,
-                ...(localVarTransferCache !== undefined ? { transferCache: localVarTransferCache } : {}),
-                reportProgress: reportProgress
-            }
-        );
-    }
-
-    /**
      * Ejecuta un pago
-     * Orquestación: - BFF valida request (formato, currency, amount). - (Condicional) RefreshSession para access_token downstream. - Payments.PostPayment con Idempotency-Key. Interno (Payments): - Valida cuentas y límites (Accounts Internal). - Reserva hold (Accounts Internal). - Postea journal/outbox. 
+     * El BFF valida formato y sesión, obtiene identidad autenticada y llama a PaymentsService.PostPayment. La autorización definitiva de cuentas, fondos, límites, hold, journal, outbox e idempotencia se ejecuta en Payments/Accounts. No se invoca InternalAccountsService desde el BFF. Los montos se envían como cadenas decimales exactas.
      * @endpoint post /api/v1/payments
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -236,6 +141,7 @@ export class PaymentsApi extends BaseService {
 
     /**
      * Obtiene estado/detalle de un pago
+     * Obtiene un pago únicamente si el principal autenticado tiene permiso sobre él. Payments verifica titularidad del pago/cuenta; disponer del payment_id no concede acceso. El BFF no devuelve datos de otras personas.
      * @endpoint get /api/v1/payments/{id}
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.

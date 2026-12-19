@@ -1,5 +1,5 @@
 /**
- * BFF Web API
+ * Imaginary Bank BFF Web API
  *
  * 
  *
@@ -48,13 +48,12 @@ export interface GetAccountStatementRequestParams {
 }
 
 export interface LookupAccountByNumberRequestParams {
-    /** Número de cuenta (1..12 dígitos). Puede venir con ceros a la izquierda. */
+    /** Número de cuenta (1..12 dígitos). Se preservan ceros a la izquierda. */
     accountNumber: string;
 }
 
 export interface PatchAccountLimitsRequestParams {
     id: string;
-    idempotencyKey: string;
     xCSRFToken: string;
     patchAccountLimitsHttpRequestDto: PatchAccountLimitsHttpRequestDto;
 }
@@ -71,7 +70,7 @@ export class AccountsApi extends BaseService {
 
     /**
      * Estado de cuenta / movimientos (statement)
-     * Orquestación (BFF): - BFF verifica autorización/ownership del account_id (policy/AVP y/o Accounts). - BFF llama a Accounts.ListAccountStatement(...). Orquestación (Accounts, interno): - Accounts consulta a LedgerService.ListAccountStatement para obtener movimientos. - Si include_counterparty&#x3D;true, Ledger puede enriquecer con InternalAccountsService.BatchGetAccountSummaries. 
+     * Devuelve movimientos de una cuenta autorizada. BFF valida sesión y formato; LedgerService valida titularidad/autorización de la cuenta y consulta movimientos. Cuando include_counterparty&#x3D;true, Ledger puede enriquecer con InternalAccountsService.BatchGetAccountSummaries. La operación no existe en AccountsService. 
      * @endpoint get /api/v1/accounts/{id}/statement
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -184,7 +183,7 @@ export class AccountsApi extends BaseService {
 
     /**
      * Resumen de cuentas del customer autenticado
-     * Orquestación: - BFF resuelve customer_id desde la sesión (Identity.GetSessionInfo o cache local). - (Opcional) RefreshSession si el access_token para downstream expiró. - Accounts.ListAccounts(customer_id). 
+     * Lista únicamente las cuentas del cliente autenticado. customer_id se obtiene de la sesión, nunca de parámetros controlados por el navegador. Los balances son proyecciones eventualmente consistentes.
      * @endpoint get /api/v1/accounts
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -239,7 +238,7 @@ export class AccountsApi extends BaseService {
 
     /**
      * Consulta cuenta por número de cuenta (account_number)
-     * Uso típico: - Validar destinatario antes de crear un pago/transferencia. Orquestación: - (Condicional) RefreshSession para access_token downstream. - Accounts.GetAccountByNumber(account_number, include_inactive). 
+     * Resuelve un account_number para confirmar una transferencia. Solo los datos mínimos permitidos del titular deben revelarse. Requiere protección contra enumeración masiva y autorización en Accounts.
      * @endpoint get /api/v1/accounts/lookup
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -311,7 +310,7 @@ export class AccountsApi extends BaseService {
 
     /**
      * Actualiza límites diarios de la cuenta
-     * Orquestación: - BFF valida ownership/autorización del account_id (por policy/AVP y/o verificación Accounts). - Accounts.PatchAccountLimits(id, daily_out, daily_in). Idempotencia: - Requerido Idempotency-Key para reintentos seguros. 
+     * Actualiza límites diarios de una cuenta autorizada. El servicio Accounts verifica ownership/autorización. No se promete idempotencia por clave mientras el contrato gRPC y la implementación no la soporten; establecer el mismo valor puede ser semánticamente idempotente.
      * @endpoint patch /api/v1/accounts/{id}/limits
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
@@ -326,10 +325,6 @@ export class AccountsApi extends BaseService {
         if (id === null || id === undefined) {
             throw new Error('Required parameter id was null or undefined when calling patchAccountLimits.');
         }
-        const idempotencyKey = requestParameters?.idempotencyKey;
-        if (idempotencyKey === null || idempotencyKey === undefined) {
-            throw new Error('Required parameter idempotencyKey was null or undefined when calling patchAccountLimits.');
-        }
         const xCSRFToken = requestParameters?.xCSRFToken;
         if (xCSRFToken === null || xCSRFToken === undefined) {
             throw new Error('Required parameter xCSRFToken was null or undefined when calling patchAccountLimits.');
@@ -340,9 +335,6 @@ export class AccountsApi extends BaseService {
         }
 
         let localVarHeaders = this.defaultHeaders;
-        if (idempotencyKey !== undefined && idempotencyKey !== null) {
-            localVarHeaders = localVarHeaders.set('Idempotency-Key', String(idempotencyKey));
-        }
         if (xCSRFToken !== undefined && xCSRFToken !== null) {
             localVarHeaders = localVarHeaders.set('X-CSRF-Token', String(xCSRFToken));
         }
