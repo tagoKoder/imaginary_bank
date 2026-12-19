@@ -3,6 +3,9 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"net/url"
+	"strings"
 
 	openapi "github.com/tagoKoder/bff/internal/api/rest/gen/openapi"
 	"github.com/tagoKoder/bff/internal/api/rest/middleware"
@@ -34,12 +37,40 @@ func (s *Server) StartWebLogin(
 		}), nil
 	}
 
-	// 302 Location: out.AuthorizationURL
+	// Normal local Keycloak login must actually execute the browser MFA flow.
+	// Registration uses PrepareOidcRegistration separately with prompt=create.
+	loginURL, err := interactiveLocalLoginURL(s.deps.Config.Env, s.deps.Config.OIDCIssuer, out.AuthorizationURL)
+	if err != nil {
+		return openapi.StartWebLogin502JSONResponse(openapi.ErrorResponse{
+			Code: "OIDC_CONFIGURATION_ERROR", Message: "Invalid authorization server URL",
+		}), nil
+	}
+
+	// 302 Location: loginURL
 	return openapi.StartWebLogin302Response{
 		Headers: openapi.StartWebLogin302ResponseHeaders{
-			Location: out.AuthorizationURL,
+			Location: loginURL,
 		},
 	}, nil
+}
+
+// interactiveLocalLoginURL leaves other providers/environments unchanged.
+func interactiveLocalLoginURL(env, issuer, raw string) (string, error) {
+	if env != "local" || strings.TrimRight(issuer, "/") != "http://auth.imaginarybank.test:8180/realms/imaginary-bank" {
+		return raw, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.Host != "auth.imaginarybank.test:8180" ||
+		u.Path != "/realms/imaginary-bank/protocol/openid-connect/auth" || u.User != nil || u.Fragment != "" {
+		return "", fmt.Errorf("unexpected local authorization endpoint")
+	}
+	q := u.Query()
+	if q.Get("state") == "" || q.Get("nonce") == "" || q.Get("code_challenge") == "" || q.Get("code_challenge_method") != "S256" {
+		return "", fmt.Errorf("missing authorization parameters")
+	}
+	q.Set("prompt", "login")
+	u.RawQuery = q.Encode()
+	return u.String(), nil
 }
 
 // GET /bff/login/callback?code=...&state=...

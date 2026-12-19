@@ -14,6 +14,8 @@ import (
 	"github.com/tagoKoder/bff/internal/api/rest/middleware"
 	"github.com/tagoKoder/bff/internal/client/ports"
 	"github.com/tagoKoder/bff/internal/security"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func (h *Handler) CreatePaymentStrict(
@@ -60,6 +62,9 @@ func (h *Handler) CreatePaymentStrict(
 		InitiatedBy:          sub,
 	})
 	if err != nil {
+		if response, ok := paymentPreflightRejection(err, corrId); ok {
+			return response, nil
+		}
 		return nil, err
 	}
 
@@ -76,6 +81,28 @@ func (h *Handler) CreatePaymentStrict(
 			XCorrelationId: corrId,
 		},
 	}, nil
+}
+
+// Only exact pre-execution codes from Ledger can be advertised as a
+// confirmed rejection. Generic PermissionDenied and transport errors remain ambiguous.
+func paymentPreflightRejection(err error, correlationID string) (openapi.ExecutePayment403JSONResponse, bool) {
+	st, ok := status.FromError(err)
+	if !ok || st.Code() != codes.PermissionDenied {
+		return openapi.ExecutePayment403JSONResponse{}, false
+	}
+	var message string
+	switch st.Message() {
+	case "PAYMENT_MFA_REQUIRED":
+		message = "Additional authentication required; payment not submitted"
+	case "PAYMENT_AUTHORIZATION_DENIED":
+		message = "Payment not authorized; payment not submitted"
+	default:
+		return openapi.ExecutePayment403JSONResponse{}, false
+	}
+	return openapi.ExecutePayment403JSONResponse(openapi.ErrorResponse{
+		Code: st.Message(), Message: message,
+		Details: &map[string]interface{}{"correlation_id": correlationID},
+	}), true
 }
 
 func (h *Handler) GetPaymentStrict(
