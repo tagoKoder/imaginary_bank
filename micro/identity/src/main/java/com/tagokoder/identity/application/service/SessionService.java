@@ -125,12 +125,13 @@ public class SessionService implements CreateSessionUseCase, RefreshSessionUseCa
     @Override
     @Transactional
     public RefreshedSession refresh(UUID sessionId, String ip, String ua) {
-        Session cur = sessions.findById(sessionId)
+        Session cur = sessions.findByIdForUpdate(sessionId)
                 .orElseThrow(() -> new IllegalStateException("Session not found"));
 
         Instant now = Instant.now();
         if (cur.getRevokedAt() != null) throw new IllegalStateException("Session revoked");
-        if (cur.getAbsoluteExpiresAt() != null && cur.getAbsoluteExpiresAt().isBefore(now))
+        if (cur.getExpiresAt() == null || !now.isBefore(cur.getExpiresAt())) throw new IllegalStateException("Session expired");
+        if (cur.getAbsoluteExpiresAt() == null || !now.isBefore(cur.getAbsoluteExpiresAt()))
             throw new IllegalStateException("Session absolute expiry reached");
 
         String refreshToken = crypto.decrypt(cur.getRefreshTokenEnc());
@@ -149,7 +150,9 @@ public class SessionService implements CreateSessionUseCase, RefreshSessionUseCa
         next.setSessionId(newSid);
         next.setIdentityId(cur.getIdentityId());
         next.setCreatedAt(now);
-        next.setExpiresAt(now.plusSeconds(sessionProps.getTtlSeconds()));
+        Instant nextExpiry = now.plusSeconds(sessionProps.getTtlSeconds());
+        if (nextExpiry.isAfter(cur.getAbsoluteExpiresAt())) nextExpiry = cur.getAbsoluteExpiresAt();
+        next.setExpiresAt(nextExpiry);
         next.setAbsoluteExpiresAt(cur.getAbsoluteExpiresAt());
         next.setIp(ip);
         next.setUa(ua);
@@ -168,13 +171,13 @@ public class SessionService implements CreateSessionUseCase, RefreshSessionUseCa
         cur.setRotatedToSessionId(newSid);
         sessions.save(cur);
 
-        return new RefreshedSession(newSid, sessionProps.getTtlSeconds(), token.accessToken, token.expiresIn);
+        return new RefreshedSession(newSid, Duration.between(now, nextExpiry).getSeconds(), token.accessToken, token.expiresIn);
     }
 
     @Override
     @Transactional
     public void logout(UUID sessionId) {
-        Session cur = sessions.findById(sessionId)
+        Session cur = sessions.findByIdForUpdate(sessionId)
                 .orElseThrow(() -> new IllegalStateException("Session not found"));
 
         Instant now = Instant.now();

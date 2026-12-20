@@ -1,7 +1,8 @@
 package com.tagokoder.identity.infra.security.authz;
 
 public enum AuthzMode {
-  PUBLIC,       // no token, no AVP
-  AUTHN_ONLY,   // token OK, no AVP
-  AUTHZ         // token OK + AVP
+  PUBLIC,       // reserved; local interceptor denies
+  SERVICE_ONLY, // verified service + method-specific scope
+  AUTHN_ONLY,   // verified end-user token
+  AUTHZ         // token + policy evaluation
 }

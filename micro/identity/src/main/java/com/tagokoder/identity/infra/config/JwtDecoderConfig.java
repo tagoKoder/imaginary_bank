@@ -1,5 +1,8 @@
 package com.tagokoder.identity.infra.config;
 
+import java.time.Instant;
+import com.tagokoder.identity.infra.security.VerifiedTokenClaims;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -8,7 +11,6 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
@@ -26,10 +28,8 @@ public class JwtDecoderConfig {
             throw new IllegalStateException("JWT issuer and audience must be configured in every environment");
         }
         issuer = issuer.replaceAll("/+$", "");
-        JwtDecoder base = JwtDecoders.fromIssuerLocation(issuer);
-        if (!(base instanceof NimbusJwtDecoder decoder)) {
-            throw new IllegalStateException("Expected NimbusJwtDecoder");
-        }
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withIssuerLocation(issuer)
+            .jwsAlgorithm(SignatureAlgorithm.RS256).build();
         final String expectedAudience = audience;
         final boolean cognito = "cognito".equalsIgnoreCase(oidc.getProvider());
         OAuth2TokenValidator<Jwt> audienceValidator = jwt -> {
@@ -42,18 +42,11 @@ public class JwtDecoderConfig {
             return OAuth2TokenValidatorResult.failure(
                 new OAuth2Error("invalid_token", "JWT audience/client mismatch", null));
         };
-        OAuth2TokenValidator<Jwt> accessTokenType = jwt -> {
-            if (cognito && !"access".equals(jwt.getClaimAsString("token_use"))) {
-                return OAuth2TokenValidatorResult.failure(
-                    new OAuth2Error("invalid_token", "Cognito access token required", null));
-            }
-            if (!cognito && jwt.hasClaim("nonce")) {
-                // Keycloak ID tokens normally carry nonce; do not use them as API access tokens.
-                return OAuth2TokenValidatorResult.failure(
-                    new OAuth2Error("invalid_token", "ID token must not authorize API calls", null));
-            }
-            return OAuth2TokenValidatorResult.success();
-        };
+        OAuth2TokenValidator<Jwt> accessTokenType = jwt ->
+            VerifiedTokenClaims.isAccessToken(jwt.getClaims(), oidc.getProvider())
+                && VerifiedTokenClaims.hasValidLifetimeAndSubject(jwt, Instant.now())
+            ? OAuth2TokenValidatorResult.success()
+            : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Wrong token profile or lifetime", null));
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
             JwtValidators.createDefaultWithIssuer(issuer), audienceValidator, accessTokenType));
         return decoder;

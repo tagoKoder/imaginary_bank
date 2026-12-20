@@ -1,4 +1,5 @@
 package com.tagokoder.identity.infra.security.grpc;
+import com.tagokoder.identity.infra.security.VerifiedTokenClaims;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -94,6 +95,14 @@ public class AuthzServerInterceptor implements ServerInterceptor {
     log.debug("AUTHZ route={} action={} mode={} template={}",
         route, def.actionId(), def.mode(), def.resourceTemplate());
 
+    // Keycloak local BFF service profile must not silently fall through to AVP.
+    // Production M2M identity/scopes need an explicit Cognito deployment policy.
+    if (def.mode() == AuthzMode.SERVICE_ONLY) {
+      log.warn("AUTHZ_DENY reason=production_bff_service_not_configured route={}", route);
+      call.close(Status.PERMISSION_DENIED.withDescription("Denied"), new Metadata());
+      return new ServerCall.Listener<>() {};
+    }
+
     // PUBLIC
     if (def.mode() == AuthzMode.PUBLIC) {
       return next.startCall(call, headers);
@@ -119,7 +128,7 @@ public class AuthzServerInterceptor implements ServerInterceptor {
     String principalId = buildPrincipalId(jwt); // pool|sub
     String sub = jwt.getSubject();
     List<String> roles = claimStringList(jwt, "cognito:groups");
-    boolean mfa = claimStringList(jwt, "amr").contains("mfa");
+    boolean mfa = VerifiedTokenClaims.verifiedMfa(jwt.getClaims().get("amr"));
     String customerId = claimString(jwt, "custom:customer_id"); // puede venir vacío
 
     // Siempre setea principal en contexto

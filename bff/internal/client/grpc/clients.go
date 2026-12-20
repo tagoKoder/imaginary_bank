@@ -10,7 +10,11 @@ import (
 )
 
 func NewClients(cfg config.Config) (*ports.Clients, error) {
-	idConn, err := dial(cfg.IdentityGRPCAddr, cfg)
+	provider, err := newBffServiceProvider(cfg)
+	if err != nil {
+		return nil, err
+	}
+	idConn, err := dial(cfg.IdentityGRPCAddr, cfg, identityServiceInterceptor(provider))
 	if err != nil {
 		log.Printf("identity address: %s", cfg.IdentityGRPCAddr)
 		return nil, fmt.Errorf("identity dial: %w", err)

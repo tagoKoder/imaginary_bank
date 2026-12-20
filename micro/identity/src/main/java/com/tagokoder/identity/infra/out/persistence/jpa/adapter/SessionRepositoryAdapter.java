@@ -31,6 +31,11 @@ public class SessionRepositoryAdapter implements SessionRepositoryPort {
     }
 
     @Override
+    public Optional<Session> findByIdForUpdate(UUID sessionId) {
+        return jpa.findForUpdate(sessionId).map(mapper::toDomain);
+    }
+
+    @Override
     public Session save(Session session) {
         SessionEntity entity = mapper.fromDomain(session);
 

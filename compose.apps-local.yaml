@@ -157,6 +157,7 @@ services:
       CEDAR_PDP_URL: http://cedar-pdp:8088
       JWT_ISSUER: http://auth.imaginarybank.test:8180/realms/imaginary-bank
       JWT_AUDIENCE: imaginary-bank-api
+      LEDGER_SYSTEM_CREDIT_SCOPE: ledger.bonus
       JWT_JWKS_URL: http://auth.imaginarybank.test:8180/realms/imaginary-bank/protocol/openid-connect/certs
       AWS_ENDPOINT_OVERRIDE: http://localstack:4566
       DOMAIN_EVENTBUS_NAME: default
@@ -169,6 +170,7 @@ services:
     container_name: bank-bff
     env_file:
       - ./bff/.env
+      - ./infra/local/keycloak/generated/bff-service.env
     depends_on:
       redis:
         condition: service_started
@@ -182,4 +184,6 @@ services:
       - 127.0.0.1:8080:8080
     networks:
       - banknet
+    environment:
+      OIDC_SERVICE_TOKEN_URL: http://auth.imaginarybank.test:8180/realms/imaginary-bank/protocol/openid-connect/token
     restart: unless-stopped

@@ -9,5 +9,6 @@ import com.tagokoder.identity.domain.model.Session;
 
 public interface SessionRepositoryPort {
     Optional<Session> findById(UUID sessionId);
+    Optional<Session> findByIdForUpdate(UUID sessionId);
     Session save(Session entity);
 }

@@ -40,6 +40,7 @@ type Claims struct {
 	TokenUse  string
 	TokenType string
 	ClientID  string
+	PreferredUsername string
 	Scopes    []string
 }
 
@@ -71,7 +72,20 @@ func New(issuer, audience, jwksURL string, cfg *config.Config) *Validator {
 	}
 }
 
+const localKeycloakIssuer = "http://auth.imaginarybank.test:8180/realms/imaginary-bank"
+const localUserClient = "imaginary-bank-bff"
+
+// ValidateBearer is the user profile. Service-only routes use ValidateServiceBearer.
 func (v *Validator) ValidateBearer(ctx context.Context, authzHeader string) (Claims, error) {
+	claims, err := v.validateBearerAccess(ctx, authzHeader)
+	if err != nil { return Claims{}, err }
+	if v.Issuer == localKeycloakIssuer && claims.ClientID != localUserClient {
+		return Claims{}, ErrInvalidToken
+	}
+	return claims, nil
+}
+
+func (v *Validator) validateBearerAccess(ctx context.Context, authzHeader string) (Claims, error) {
 	raw := strings.TrimSpace(authzHeader)
 	if raw == "" {
 		return Claims{}, ErrMissingToken
@@ -131,8 +145,22 @@ func (v *Validator) ValidateToken(ctx context.Context, tokenStr string) (Claims,
 	tokenUse, _ := mc["token_use"].(string)
 	tokenType, _ := mc["typ"].(string)
 	clientID, _ := mc["client_id"].(string)
-	if clientID == "" { // Keycloak authorized party
-		clientID, _ = mc["azp"].(string)
+	preferredUsername, _ := mc["preferred_username"].(string)
+	// The supported local Keycloak realm and Cognito have distinct access-token profiles.
+	// Never accept ID or refresh tokens as API credentials.
+	if v.Issuer == localKeycloakIssuer {
+		azp, _ := mc["azp"].(string)
+		_, hasTokenUse := mc["token_use"]
+		if hasTokenUse || tokenType != "Bearer" || strings.TrimSpace(azp) == "" {
+			return Claims{}, ErrInvalidToken
+		}
+		if raw, exists := mc["client_id"]; exists {
+			id, ok := raw.(string)
+			if !ok || id != azp { return Claims{}, ErrInvalidToken }
+		}
+		clientID = azp
+	} else if tokenUse != "access" || strings.TrimSpace(clientID) == "" {
+		return Claims{}, ErrInvalidToken
 	}
 
 	var scopes []string
@@ -191,6 +219,7 @@ func (v *Validator) ValidateToken(ctx context.Context, tokenStr string) (Claims,
 		TokenUse:   tokenUse,
 		TokenType:  tokenType,
 		ClientID:   clientID,
+		PreferredUsername: preferredUsername,
 		Scopes:     scopes,
 	}, nil
 }
@@ -265,12 +294,16 @@ func (v *Validator) fetchJWKS(ctx context.Context) (map[string]*rsa.PublicKey, e
 
 	out := make(map[string]*rsa.PublicKey, len(data.Keys))
 	for _, k := range data.Keys {
-		if k.Kty != "RSA" || k.Kid == "" || k.N == "" || k.E == "" {
+		if k.Kty != "RSA" || k.Kid == "" || k.N == "" || k.E == "" ||
+			(k.Use != "" && k.Use != "sig") || (k.Alg != "" && k.Alg != "RS256") {
 			continue
 		}
 		pub, err := rsaFromJWK(k.N, k.E)
 		if err != nil {
 			continue
+		}
+		if _, duplicate := out[k.Kid]; duplicate {
+			return nil, errors.New("duplicate signing key id")
 		}
 		out[k.Kid] = pub
 	}
@@ -293,8 +326,12 @@ func rsaFromJWK(nB64URL, eB64URL string) (*rsa.PublicKey, error) {
 	n := new(big.Int).SetBytes(nb)
 
 	// e suele ser 65537 en bytes
-	e := new(big.Int).SetBytes(eb).Int64()
-	if e <= 0 || e > 1<<31-1 {
+	exponent := new(big.Int).SetBytes(eb)
+	if !exponent.IsInt64() || n.BitLen() < 2048 || n.Bit(0) == 0 {
+		return nil, errors.New("invalid RSA public key")
+	}
+	e := exponent.Int64()
+	if e < 3 || e > 1<<31-1 || e%2 == 0 {
 		return nil, errors.New("invalid exponent")
 	}
 
@@ -311,9 +348,9 @@ func extractAudience(v any) []string {
 	case []any:
 		var out []string
 		for _, x := range t {
-			if s, ok := x.(string); ok && s != "" {
-				out = append(out, s)
-			}
+			s, ok := x.(string)
+			if !ok || s == "" { return nil }
+			out = append(out, s)
 		}
 		return out
 	default:
@@ -372,22 +409,15 @@ func (v *Validator) ValidateServiceBearer(
 	ctx context.Context,
 	authzHeader string,
 ) (Claims, error) {
-	claims, err := v.ValidateBearer(ctx, authzHeader)
+	claims, err := v.validateBearerAccess(ctx, authzHeader)
 	if err != nil {
 		return Claims{}, err
 	}
 
-	// Cognito must carry token_use=access. Keycloak typically omits token_use;
-	// in Keycloak mode reject ID tokens by typ (when present), then require
-	// an allowlisted service client AND a dedicated scope below.
-	if claims.TokenUse != "" && claims.TokenUse != "access" {
-		return Claims{}, ErrInvalidToken
-	}
-	if claims.TokenUse == "" && claims.ClientID == "" {
-		return Claims{}, ErrInvalidToken
-	}
-	// Keycloak access tokens incluyen typ=Bearer; rechazar ID tokens.
-	if claims.TokenUse == "" && !strings.EqualFold(claims.TokenType, "Bearer") {
+	// The local service clients have browser and direct grant flows disabled.
+	// Check the exact service-account identity as well as azp, not a caller header.
+	if v.Issuer == localKeycloakIssuer &&
+		(claims.ClientID == localUserClient || claims.PreferredUsername != "service-account-"+claims.ClientID || claims.MFA) {
 		return Claims{}, ErrInvalidToken
 	}
 

@@ -13,8 +13,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func dial(addr string, cfg config.Config) (*grpc.ClientConn, error) {
-	opts, err := dialOptions(cfg)
+func dial(addr string, cfg config.Config, extra ...grpc.UnaryClientInterceptor) (*grpc.ClientConn, error) {
+	opts, err := dialOptions(cfg, extra...)
 	if err != nil {
 		return nil, err
 	}
@@ -23,14 +23,14 @@ func dial(addr string, cfg config.Config) (*grpc.ClientConn, error) {
 	return grpc.NewClient(addr, opts...)
 }
 
-func dialOptions(cfg config.Config) ([]grpc.DialOption, error) {
+func dialOptions(cfg config.Config, extra ...grpc.UnaryClientInterceptor) ([]grpc.DialOption, error) {
 	if !cfg.GRPCUseTLS {
 		if cfg.Env != "local" {
 			return nil, fmt.Errorf("insecure gRPC transport refused outside local environment")
 		}
 		return []grpc.DialOption{
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
-			grpc.WithChainUnaryInterceptor(OutgoingHeadersUnaryInterceptor()),
+			grpc.WithChainUnaryInterceptor(append([]grpc.UnaryClientInterceptor{OutgoingHeadersUnaryInterceptor()}, extra...)...),
 			grpc.WithChainStreamInterceptor(OutgoingHeadersStreamInterceptor()),
 		}, nil
 	}
@@ -59,7 +59,7 @@ func dialOptions(cfg config.Config) ([]grpc.DialOption, error) {
 
 	return []grpc.DialOption{
 		grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)),
-		grpc.WithChainUnaryInterceptor(OutgoingHeadersUnaryInterceptor()),
+		grpc.WithChainUnaryInterceptor(append([]grpc.UnaryClientInterceptor{OutgoingHeadersUnaryInterceptor()}, extra...)...),
 		grpc.WithChainStreamInterceptor(OutgoingHeadersStreamInterceptor()),
 	}, nil
 }
