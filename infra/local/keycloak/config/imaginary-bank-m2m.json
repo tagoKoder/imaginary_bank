@@ -1,0 +1,18 @@
+{
+  "defaultScopesByClient": {
+    "imaginary-bank-bff-service": [
+      "identity.oidc",
+      "identity.session",
+      "identity.onboarding"
+    ],
+    "imaginary-bank-identity-service": [
+      "account.provision"
+    ],
+    "imaginary-bank-ledger-service": [
+      "account.ledger"
+    ],
+    "imaginary-bank-account-service": [
+      "ledger.bonus"
+    ]
+  }
+}

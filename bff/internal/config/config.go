@@ -39,6 +39,10 @@ type Config struct {
 
 	CSRFSecret string
 
+	BffServiceTokenURL string
+	BffServiceClientID string
+	BffServiceSecret string
+
 	OIDCIssuer     string
 	FrontendOrigin string
 }
@@ -74,6 +78,10 @@ func Load() Config {
 		TokenCacheSkewSeconds: mustInt(getenv("TOKEN_CACHE_SKEW_SECONDS", "30")),
 
 		CSRFSecret: getenv("CSRF_SECRET", ""),
+
+		BffServiceTokenURL: getenv("OIDC_SERVICE_TOKEN_URL", ""),
+		BffServiceClientID: getenv("OIDC_SERVICE_CLIENT_ID", ""),
+		BffServiceSecret: getenv("OIDC_SERVICE_CLIENT_SECRET", ""),
 
 		OIDCIssuer:     getenv("OIDC_ISSUER", ""),
 		FrontendOrigin: getenv("FRONTEND_ORIGIN", "http://localhost:3000"),

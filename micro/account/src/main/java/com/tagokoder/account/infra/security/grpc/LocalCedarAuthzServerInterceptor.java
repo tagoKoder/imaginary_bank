@@ -1,4 +1,5 @@
 package com.tagokoder.account.infra.security.grpc;
+import com.tagokoder.account.infra.security.VerifiedTokenClaims;
 
 import java.util.List;
 import java.util.Map;
@@ -127,7 +128,10 @@ public final class LocalCedarAuthzServerInterceptor implements ServerInterceptor
 
         // All other operations retain the existing end-user authorization flow.
         // An Identity M2M token must never accidentally enter a user-only branch.
-        if (isIdentityService(jwt) || isLedgerService(jwt)) return reject(call, Status.PERMISSION_DENIED);
+        if (!VerifiedTokenClaims.isKeycloakUser(jwt)) {
+            log.warn("AUTHZ_DENY reason=wrong_user_client route={}", route);
+            return reject(call, Status.PERMISSION_DENIED);
+        }
 
         // ResolvePrincipal is a server-side identity-to-customer binding, never trust customer_id from JWT.
         final IdentityPrincipalPort.PrincipalInfo verified;
@@ -191,8 +195,7 @@ public final class LocalCedarAuthzServerInterceptor implements ServerInterceptor
 
         String customerId = verified.customerId() == null ? "" : verified.customerId();
         List<String> roles = verified.roles() == null ? List.of() : verified.roles();
-        List<String> amr = jwt.getClaimAsStringList("amr");
-        boolean mfa = amr != null && (amr.contains("mfa") || (amr.contains("pwd") && amr.contains("otp")));
+        boolean mfa = VerifiedTokenClaims.verifiedMfa(jwt.getClaims().get("amr"));
         // The service must establish MFA from trusted IdP claims; absent evidence means false.
         var principal = new AuthCtx.AuthPrincipal(jwt.getSubject(), customerId, roles, mfa);
         Context secured = Context.current().withValue(AuthCtx.PRINCIPAL, principal);
@@ -315,9 +318,14 @@ public final class LocalCedarAuthzServerInterceptor implements ServerInterceptor
         };
     }
 
+    private static boolean hasScope(Jwt jwt, String required) {
+        Object value = jwt.getClaims().get("scope");
+        return value instanceof String scopes
+            && java.util.Arrays.asList(scopes.split(" +")).contains(required);
+    }
+
     private static boolean isLedgerService(Jwt jwt) {
-        return LEDGER_CLIENT_ID.equals(jwt.getClaimAsString("azp"))
-            && ("service-account-" + LEDGER_CLIENT_ID).equals(jwt.getClaimAsString("preferred_username"));
+        return VerifiedTokenClaims.isKeycloakService(jwt, LEDGER_CLIENT_ID) && hasScope(jwt, "account.ledger");
     }
 
     /**
@@ -510,9 +518,7 @@ public final class LocalCedarAuthzServerInterceptor implements ServerInterceptor
     }
 
     private static boolean isIdentityService(Jwt jwt) {
-        return IDENTITY_CLIENT_ID.equals(jwt.getClaimAsString("azp"))
-            && ("service-account-" + IDENTITY_CLIENT_ID)
-                .equals(jwt.getClaimAsString("preferred_username"));
+        return VerifiedTokenClaims.isKeycloakService(jwt, IDENTITY_CLIENT_ID) && hasScope(jwt, "account.provision");
     }
 
     private <ReqT, RespT> ServerCall.Listener<ReqT> authorizeIdentityService(

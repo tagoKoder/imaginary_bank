@@ -1,6 +1,8 @@
 package com.tagokoder.identity.infra.security;
 
+import java.time.Instant;
 import java.util.List;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import java.util.Locale;
 
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -44,17 +46,24 @@ public class OidcIdTokenValidator {
         }
 
         var meta = discovery.getMetadata();
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(meta.jwks_uri()).build();
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(meta.jwks_uri()).jwsAlgorithm(SignatureAlgorithm.RS256).build();
 
         OAuth2TokenValidator<Jwt> issuerAndTime = JwtValidators.createDefaultWithIssuer(meta.issuer());
         OAuth2TokenValidator<Jwt> audience = jwt -> {
-            if (jwt.getAudience() != null && jwt.getAudience().contains(props.getClientId())) {
+            var audiences = jwt.getAudience();
+            Object azp = jwt.getClaims().get("azp");
+            if (audiences != null && audiences.contains(props.getClientId())
+                && (!jwt.hasClaim("azp") || props.getClientId().equals(azp))
+                && (audiences.size() == 1 || props.getClientId().equals(azp))) {
                 return OAuth2TokenValidatorResult.success();
             }
             return OAuth2TokenValidatorResult.failure(
                 new OAuth2Error("invalid_token", "ID token audience mismatch", null));
         };
         OAuth2TokenValidator<Jwt> tokenType = jwt -> {
+            if (!VerifiedTokenClaims.hasValidLifetimeAndSubject(jwt, Instant.now())) {
+                return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "ID token lifetime or subject invalid", null));
+            }
             if ("cognito".equals(providerForValidation())) {
                 if ("id".equals(jwt.getClaimAsString("token_use"))) {
                     return OAuth2TokenValidatorResult.success();
@@ -64,9 +73,9 @@ public class OidcIdTokenValidator {
             }
             // Keycloak normally does not issue Cognito's token_use claim.
             // Reject an access-token claim if someone presents one as an ID token.
-            if (jwt.hasClaim("token_use")) {
+            if (jwt.hasClaim("token_use") || !"ID".equals(jwt.getClaims().get("typ"))) {
                 return OAuth2TokenValidatorResult.failure(
-                    new OAuth2Error("invalid_token", "Unexpected token_use on Keycloak ID token", null));
+                    new OAuth2Error("invalid_token", "Wrong Keycloak ID token profile", null));
             }
             return OAuth2TokenValidatorResult.success();
         };

@@ -28,9 +28,9 @@ if (
 if ($mfa.clientId -ne 'imaginary-bank-bff' -or $mfa.flowAlias -ne 'imaginary-bank-browser-mfa-v1' -or @($mfa.executions).Count -ne 2 -or $mfa.executions[0].provider -ne 'auth-username-password-form' -or $mfa.executions[0].reference -ne 'pwd' -or $mfa.executions[1].provider -ne 'auth-otp-form' -or $mfa.executions[1].reference -ne 'otp') { throw 'Unexpected MFA manifest' }
 $realm = Get-Content -LiteralPath $realmFile -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($realm.realm -ne 'imaginary-bank') { throw 'Realm inesperado' }
-$expected = @('imaginary-bank-bff','imaginary-bank-identity-service','imaginary-bank-account-service','imaginary-bank-ledger-service')
+$expected = @('imaginary-bank-bff','imaginary-bank-identity-service','imaginary-bank-account-service','imaginary-bank-ledger-service','imaginary-bank-bff-service')
 $declared = @($realm.clients | ForEach-Object { $_.clientId })
-if (@($declared).Count -ne 4 -or @($expected | Where-Object { $declared -notcontains $_ }).Count -gt 0) { throw 'El JSON no contiene exactamente los cuatro clientes esperados' }
+if (@($declared).Count -ne 5 -or @($expected | Where-Object { $declared -notcontains $_ }).Count -gt 0) { throw 'El JSON no contiene exactamente los cinco clientes esperados' }
 
 # Credencial temporal solo en memoria; no se imprime.
 $secure = Read-Host 'Contraseña del administrador de master' -AsSecureString
@@ -120,6 +120,50 @@ if (-not $realmExists) {
     }
 }
 
+
+# Synchronize client-scoped permissions (never realm-wide defaults).
+$m2mFile = Join-Path $root 'infra/local/keycloak/config/imaginary-bank-m2m.json'
+$m2m = Get-Content -LiteralPath $m2mFile -Raw -Encoding UTF8 | ConvertFrom-Json
+$bindings = $m2m.defaultScopesByClient
+$managedNames = @($bindings.PSObject.Properties | ForEach-Object { $_.Value }) 
+foreach ($name in $managedNames) {
+    $scope = @((Invoke-RestMethod -Uri "$api/client-scopes" -Headers $headers) | Where-Object { $_.name -ceq $name })
+    if ($scope.Count -gt 1) { throw "Duplicate managed scope: $name" }
+    $desired = @{ name=$name; protocol='openid-connect'; description='Imaginary Bank scoped service permission'; attributes=@{'include.in.token.scope'='true';'display.on.consent.screen'='false'} }
+    if ($scope.Count -eq 0) {
+        Write-APIJson -Method Post -Uri "$api/client-scopes" -Value $desired
+        $scope = @((Invoke-RestMethod -Uri "$api/client-scopes" -Headers $headers) | Where-Object { $_.name -ceq $name })
+    }
+    if ($scope.Count -ne 1 -or $scope[0].protocol -ne 'openid-connect') { throw "Invalid managed scope: $name" }
+    $scopeID = $scope[0].id
+    $desired.id = $scopeID
+    Write-APIJson -Method Put -Uri "$api/client-scopes/$scopeID" -Value $desired
+    # No global default/optional scope grants.
+    foreach ($kind in @('default','optional')) {
+        $glob = @((Invoke-RestMethod -Uri "$api/default-$kind-client-scopes" -Headers $headers) | Where-Object { $_.id -eq $scopeID })
+        if ($glob.Count) { Invoke-RestMethod -Method Delete -Uri "$api/default-$kind-client-scopes/$scopeID" -Headers $headers | Out-Null }
+    }
+    # All managed realm clients: add only intended default association, remove accidental grants.
+    foreach ($cid in $expected) {
+        $cl = @((Invoke-RestMethod -Uri "$api/clients?clientId=$([Uri]::EscapeDataString($cid))" -Headers $headers) | Where-Object { $_.clientId -ceq $cid })
+        if ($cl.Count -ne 1) { throw "Missing managed client: $cid" }
+        $clientApi = "$api/clients/$($cl[0].id)"
+        $expectedScopes = $bindings.PSObject.Properties[$cid]
+        $want = $null -ne $expectedScopes -and @($expectedScopes.Value) -ccontains $name
+        foreach ($kind in @('default','optional')) {
+            $link = @((Invoke-RestMethod -Uri "$clientApi/$kind-client-scopes" -Headers $headers) | Where-Object { $_.id -eq $scopeID })
+            if ($link.Count -and ($kind -eq 'optional' -or -not $want)) {
+                Invoke-RestMethod -Method Delete -Uri "$clientApi/$kind-client-scopes/$scopeID" -Headers $headers | Out-Null
+            }
+        }
+        if ($want) {
+            Invoke-RestMethod -Method Put -Uri "$clientApi/default-client-scopes/$scopeID" -Headers $headers | Out-Null
+            $actual = @((Invoke-RestMethod -Uri "$clientApi/default-client-scopes" -Headers $headers) | Where-Object { $_.id -eq $scopeID })
+            if ($actual.Count -ne 1) { throw "Scope link missing: $cid / $name" }
+            Write-Host "PASS scope: $cid / $name" -ForegroundColor Green
+        }
+    }
+}
 
 # Reconcile declared protocol mappers individually. Avoid replacing unrelated mappers.
 foreach ($client in @($realm.clients)) {
@@ -323,6 +367,7 @@ $serviceMap = @{
     'imaginary-bank-identity-service' = 'identity-service.env'
     'imaginary-bank-account-service' = 'account-service.env'
     'imaginary-bank-ledger-service' = 'ledger-service.env'
+    'imaginary-bank-bff-service' = 'bff-service.env'
 }
 foreach ($cid in $serviceMap.Keys) {
     $found = @((Invoke-RestMethod -Uri "$api/clients?clientId=$([Uri]::EscapeDataString($cid))" -Headers $headers) | ForEach-Object { $_ }) |

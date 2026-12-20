@@ -1,4 +1,5 @@
 package com.tagokoder.account.infra.security.grpc;
+import com.tagokoder.account.infra.security.VerifiedTokenClaims;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -124,7 +125,7 @@ public class AuthzServerInterceptor implements ServerInterceptor {
 
     // roles + mfa (señal, NO obligatoria para pago)
     List<String> roles = claimStringList(jwt, "cognito:groups");
-    boolean mfa = claimStringList(jwt, "amr").contains("mfa");
+    boolean mfa = VerifiedTokenClaims.verifiedMfa(jwt.getClaims().get("amr"));
 
     // customer_id: claim o identity fallback (solo si hace falta)
     String customerId = def.requireCustomerLink() ? null : claimString(jwt, "custom:customer_id");

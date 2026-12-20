@@ -12,7 +12,9 @@ function Decode-JwtPayload([string]$Jwt) {
     $data += '=' * ((4 - $data.Length % 4) % 4)
     return ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($data)) | ConvertFrom-Json)
 }
-$files = @('identity-service.env','account-service.env','ledger-service.env')
+$files = @('identity-service.env','account-service.env','ledger-service.env','bff-service.env')
+$bindings = (Get-Content (Join-Path $root 'infra/local/keycloak/config/imaginary-bank-m2m.json') -Raw | ConvertFrom-Json).defaultScopesByClient
+$allScopes = @($bindings.PSObject.Properties | ForEach-Object { $_.Value })
 foreach ($file in $files) {
     $path = Join-Path $root "infra\local\keycloak\generated\$file"
     if (-not (Test-Path $path)) { throw "Falta: $path" }
@@ -27,7 +29,18 @@ foreach ($file in $files) {
     }
     $payload = Decode-JwtPayload $resp.access_token
     if ($payload.iss -ne $issuer -or @($payload.aud) -notcontains 'imaginary-bank-api') { throw "Token M2M con iss/aud invalido: $file" }
+    if ($payload.typ -cne 'Bearer' -or $payload.azp -cne $vars[$id] -or
+        $payload.preferred_username -cne ("service-account-" + $vars[$id]) -or
+        [string]::IsNullOrWhiteSpace([string]$payload.sub) -or
+        $null -eq $payload.exp -or [long]$payload.exp -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {
+        throw "Unexpected service access-token profile: $file"
+    }
     if (@($payload.amr | Where-Object { $_ -in @('pwd','otp','mfa') }).Count -gt 0) { throw "Unexpected user MFA in service token: $file" }
+    $required = @($bindings.PSObject.Properties[$vars[$id]].Value)
+    $actualScopes = @(([string]$payload.scope) -split ' +')
+    if (@($required | Where-Object { $actualScopes -cnotcontains $_ }).Count -gt 0) { throw "Missing M2M scope: $file" }
+    if (@($allScopes | Where-Object { $required -cnotcontains $_ -and $actualScopes -ccontains $_ }).Count -gt 0) { throw "Unexpected M2M scope: $file" }
+    if ($file -eq 'bff-service.env' -and @($payload.aud) -cnotcontains 'imaginary-bank-identity-api') { throw 'BFF target audience missing' }
     Write-Host "PASS client_credentials / aud: $($vars[$id])" -ForegroundColor Green
 }
 Write-Host 'NOTA: token emitido no equivale a permisos gRPC; validar scopes, M2M y Cedar separadamente.' -ForegroundColor Yellow
